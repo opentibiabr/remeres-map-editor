@@ -83,8 +83,6 @@ protected:
 	wxColourPickerCtrl* cursor_color_pick;
 	wxCheckBox* show_performance_stats_chkbox;
 	wxColourPickerCtrl* cursor_alt_color_pick;
-	wxTextCtrl* palette_icons_col_size;
-	wxTextCtrl* palette_icons_row_size;
 	/*
 	wxCheckBox* texture_managment_chkbox;
 	wxSpinCtrl* clean_interval_spin;
