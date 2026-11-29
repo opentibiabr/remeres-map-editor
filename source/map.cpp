@@ -22,6 +22,8 @@
 
 #include "client_assets.h"
 
+#include <chrono>
+
 Map::Map() :
 	BaseMap(),
 	width(512),
@@ -342,6 +344,8 @@ Position Map::getZonePosition(unsigned int zoneId) {
 bool Map::doChange() {
 	bool doupdate = !has_changed;
 	has_changed = true;
+	++change_revision;
+	last_change_time = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 	return doupdate;
 }
 

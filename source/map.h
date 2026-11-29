@@ -58,6 +58,14 @@ public:
 	bool doChange();
 	// Clears any changes
 	bool clearChanges();
+	// Increases with every change, also after the first one
+	uint64_t getChangeRevision() const noexcept {
+		return change_revision;
+	}
+	// Steady clock time of the latest change, in milliseconds
+	int64_t getLastChangeTime() const noexcept {
+		return last_change_time;
+	}
 
 	// Errors/warnings
 	bool hasWarnings() const {
@@ -187,6 +195,8 @@ protected:
 	void removeUniqueId(uint16_t uid);
 
 	bool has_changed; // If the map has changed
+	uint64_t change_revision = 0; // Counts every change, used by autosave
+	int64_t last_change_time = 0; // Steady clock milliseconds of the latest change
 	bool unnamed; // If the map has yet to receive a name
 
 	friend class IOMapOTBM;

@@ -44,6 +44,7 @@
 #include "lua/lua_scripts_window.h"
 #include "sprite_appearances.h"
 #include "preferences.h"
+#include "autosave.h"
 
 #include "live_client.h"
 #include "live_tab.h"
@@ -544,6 +545,14 @@ void GUI::SaveMapAs() {
 }
 
 bool GUI::LoadMap(const FileName &fileName) {
+	return OpenMapFile(fileName, nullptr, wxEmptyString);
+}
+
+bool GUI::LoadRecoveredMap(const FileName &copyFile, const wxString &originalPath, const wxString &mapName) {
+	return OpenMapFile(copyFile, &originalPath, mapName);
+}
+
+bool GUI::OpenMapFile(const FileName &fileName, const wxString* recoveredPath, const wxString &recoveredName) {
 	rme::bindPooledObjectOwnerThread();
 
 	FinishWelcomeDialog();
@@ -565,16 +574,36 @@ bool GUI::LoadMap(const FileName &fileName) {
 
 	rme::dumpPooledObjectStats();
 
+	// A recovered copy is saved to the map file it was taken from
+	FileName mapFile = fileName;
+	if (recoveredPath) {
+		// Never point a copy that did not load at the real map file
+		if (editor->getMap().getFilename() != nstr(fileName.GetFullPath())) {
+			const wxString error = editor->getLoaderError();
+			delete editor;
+			PopupDialog(root, "Error!", "Could not open the recovery copy " + fileName.GetFullPath() + (error.empty() ? wxString() : "\n" + error), wxOK);
+			return false;
+		}
+		editor->adoptRecoveredMap(*recoveredPath, recoveredName);
+		if (!recoveredPath->empty()) {
+			mapFile = FileName(*recoveredPath);
+		}
+	} else {
+		g_autosave.OnMapOpened(*editor);
+	}
+
 	auto* mapTab = newd MapTab(tabbook, editor);
 	mapTab->OnSwitchEditorMode(mode);
 
-	root->AddRecentFile(fileName);
+	if (!recoveredPath || !recoveredPath->empty()) {
+		root->AddRecentFile(mapFile);
+	}
 
 	mapTab->GetView()->FitToMap();
 	UpdateTitle();
 	ListDialog("Map loader errors", mapTab->GetMap()->getWarnings());
 	// Npc and monsters
-	root->DoQueryImportCreatures(fileName);
+	root->DoQueryImportCreatures(mapFile);
 
 	FitViewToMap(mapTab);
 	root->UpdateMenubar();
@@ -582,7 +611,7 @@ bool GUI::LoadMap(const FileName &fileName) {
 	std::string path = g_settings.getString(Config::RECENT_EDITED_MAP_PATH);
 	if (!path.empty()) {
 		FileName file(path);
-		if (file == fileName) {
+		if (file == mapFile) {
 			std::istringstream stream(g_settings.getString(Config::RECENT_EDITED_MAP_POSITION));
 			Position position;
 			stream >> position;

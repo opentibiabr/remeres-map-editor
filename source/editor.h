@@ -25,6 +25,7 @@
 
 #include "action.h"
 #include "selection.h"
+#include "autosave.h"
 
 class BaseMap;
 class CopyBuffer;
@@ -48,6 +49,7 @@ public:
 	// Public members
 	CopyBuffer &copybuffer;
 	GroundBrush* replace_brush;
+	AutosaveState autosave;
 
 public: // Functions
 	// Live Server handling
@@ -76,6 +78,9 @@ public: // Functions
 
 	// Map handling
 	void saveMap(FileName filename, bool showdialog); // "" means default filename
+	// Points a map loaded from a recovery copy back at the file it was copied from
+	// (empty for a map that was never saved) and marks it as changed
+	void adoptRecoveredMap(const wxString &originalPath, const wxString &mapName);
 
 	Map &getMap() noexcept {
 		return map;

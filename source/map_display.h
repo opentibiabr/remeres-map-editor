@@ -125,6 +125,10 @@ public:
 	double GetZoom() const noexcept {
 		return zoom;
 	}
+	// True while a brush stroke, drag or selection box is in progress
+	bool IsInteracting() const noexcept {
+		return drawing || dragging || dragging_draw || boundbox_selection || screendragging || replace_dragging;
+	}
 	virtual void SetZoom(double value);
 	virtual void GetViewBox(int* view_scroll_x, int* view_scroll_y, int* screensize_x, int* screensize_y) const;
 	// Tiles of this map are drawn in place of the tiles at the same position of the editor map
