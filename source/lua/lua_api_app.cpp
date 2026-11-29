@@ -208,6 +208,9 @@ namespace LuaAPI {
 	void markTileForUndo(Tile* tile) {
 		if (LuaTransaction::getInstance().isActive()) {
 			LuaTransaction::getInstance().markTileModified(tile);
+		} else if (Editor* editor = g_gui.GetCurrentEditor()) {
+			// Outside app.transaction the edit cannot be undone, but the map still has unsaved changes
+			editor->getMap().markChanged();
 		}
 	}
 

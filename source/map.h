@@ -56,6 +56,8 @@ public:
 	}
 	// Makes a change, doesn't matter what. Just so that it asks when saving (Also adds a * to the window title)
 	bool doChange();
+	// Marks the map as changed and updates the window title, for changes made outside the undo queue
+	void markChanged();
 	// Clears any changes
 	bool clearChanges();
 

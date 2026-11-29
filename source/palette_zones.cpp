@@ -195,6 +195,7 @@ void ZonesPalettePanel::OnEditZoneLabel(wxListEvent &event) {
 			} else {
 				map->zones.removeZone(oldName);
 				map->zones.addZone(name);
+				map->markChanged();
 				auto zoneId = map->zones.getZoneID(name);
 				g_gui.zone_brush->setZone(zoneId);
 
@@ -234,6 +235,7 @@ void ZonesPalettePanel::OnClickRemoveZone(wxCommandEvent &event) {
 		if (map->zones.hasZone(name)) {
 			map->zones.removeZone(name);
 			map->cleanDeletedZones();
+			map->markChanged();
 		}
 		zone_list->DeleteItem(item);
 		refresh_timer.Start(300, true);
@@ -321,6 +323,9 @@ void ZonesPalettePanel::OnClickImportZone(wxCommandEvent &event) {
 			}
 			tile->addZone(id);
 		}
+	}
+	if (imported > 0) {
+		map->markChanged();
 	}
 	g_gui.RefreshPalettes();
 	g_gui.SetStatusText("Imported " + std::to_string(imported) + " zones successfully.");

@@ -258,6 +258,7 @@ void Map::cleanInvalidTiles(bool showdialog) {
 	}
 
 	uint64_t tiles_done = 0;
+	uint64_t removed = 0;
 
 	for (MapIterator miter = begin(); miter != end(); ++miter) {
 		Tile* tile = (*miter)->get();
@@ -273,6 +274,7 @@ void Map::cleanInvalidTiles(bool showdialog) {
 			} else {
 				delete *item_iter;
 				item_iter = tile->items.erase(item_iter);
+				++removed;
 			}
 		}
 
@@ -285,6 +287,9 @@ void Map::cleanInvalidTiles(bool showdialog) {
 	if (showdialog) {
 		g_gui.DestroyLoadBar();
 	}
+	if (removed > 0) {
+		markChanged();
+	}
 }
 
 void Map::cleanDeletedZones(bool showdialog) {
@@ -293,6 +298,7 @@ void Map::cleanDeletedZones(bool showdialog) {
 	}
 
 	uint64_t tiles_done = 0;
+	uint64_t removed = 0;
 
 	for (MapIterator miter = begin(); miter != end(); ++miter) {
 		Tile* tile = (*miter)->get();
@@ -307,6 +313,7 @@ void Map::cleanDeletedZones(bool showdialog) {
 				++iter;
 			} else {
 				iter = tile->zones.erase(iter);
+				++removed;
 			}
 		}
 
@@ -318,6 +325,9 @@ void Map::cleanDeletedZones(bool showdialog) {
 
 	if (showdialog) {
 		g_gui.DestroyLoadBar();
+	}
+	if (removed > 0) {
+		markChanged();
 	}
 }
 
@@ -343,6 +353,12 @@ bool Map::doChange() {
 	bool doupdate = !has_changed;
 	has_changed = true;
 	return doupdate;
+}
+
+void Map::markChanged() {
+	if (doChange()) {
+		g_gui.UpdateTitle();
+	}
 }
 
 bool Map::clearChanges() {
