@@ -54,10 +54,13 @@ public:
 	bool hasChanged() const noexcept {
 		return has_changed;
 	}
-	// Makes a change, doesn't matter what. Just so that it asks when saving (Also adds a * to the window title)
+	// Makes a change that undo cannot take back, so the map stays unsaved until the next save (Also adds a * to the window title)
 	bool doChange();
 	// Marks the map as changed and updates the window title, for changes made outside the undo queue
 	void markChanged();
+	// Sets whether the undo history differs from the last save; the map stays changed after doChange
+	// Returns true when the changed state flipped and the title needs an update
+	bool setHistoryChanged(bool differs_from_save);
 	// Clears any changes
 	bool clearChanges();
 
@@ -189,6 +192,7 @@ protected:
 	void removeUniqueId(uint16_t uid);
 
 	bool has_changed; // If the map has changed
+	bool changed_outside_undo; // If the map has changed in a way undo cannot take back
 	bool unnamed; // If the map has yet to receive a name
 
 	friend class IOMapOTBM;

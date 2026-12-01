@@ -28,6 +28,7 @@ Map::Map() :
 	height(512),
 	houses(*this),
 	has_changed(false),
+	changed_outside_undo(false),
 	unnamed(false),
 	waypoints(*this),
 	zones(*this) {
@@ -61,6 +62,7 @@ bool Map::open(const std::string file) {
 	}
 
 	has_changed = false;
+	changed_outside_undo = false;
 
 	wxFileName fn = wxstr(file);
 	filename = fn.GetFullPath().mb_str(wxConvUTF8);
@@ -352,6 +354,7 @@ Position Map::getZonePosition(unsigned int zoneId) {
 bool Map::doChange() {
 	bool doupdate = !has_changed;
 	has_changed = true;
+	changed_outside_undo = true;
 	return doupdate;
 }
 
@@ -361,9 +364,17 @@ void Map::markChanged() {
 	}
 }
 
+bool Map::setHistoryChanged(bool differs_from_save) {
+	const bool changed = differs_from_save || changed_outside_undo;
+	const bool doupdate = changed != has_changed;
+	has_changed = changed;
+	return doupdate;
+}
+
 bool Map::clearChanges() {
 	bool doupdate = has_changed;
 	has_changed = false;
+	changed_outside_undo = false;
 	return doupdate;
 }
 

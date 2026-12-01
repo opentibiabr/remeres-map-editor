@@ -235,6 +235,7 @@ bool Editor::hasChanges() const {
 
 void Editor::clearChanges() {
 	map.clearChanges();
+	actionQueue->setSavePoint();
 }
 
 void Editor::saveMap(FileName filename, bool showdialog) {
@@ -2038,6 +2039,10 @@ LiveServer* Editor::StartLiveServer() {
 
 	delete actionQueue;
 	actionQueue = newd NetworkedActionQueue(*this);
+	// The new history cannot undo back to the last save
+	if (map.hasChanged()) {
+		map.doChange();
+	}
 
 	return live_server;
 }
@@ -2067,6 +2072,10 @@ void Editor::CloseLiveServer() {
 
 		delete actionQueue;
 		actionQueue = newd ActionQueue(*this);
+		// The new history cannot undo back to the last save
+		if (map.hasChanged()) {
+			map.doChange();
+		}
 	}
 
 	NetworkConnection &connection = NetworkConnection::getInstance();

@@ -505,7 +505,7 @@ void BatchAction::merge(BatchAction* other) {
 }
 
 ActionQueue::ActionQueue(Editor &editor) :
-	current(0), memory_size(0), editor(editor) {
+	current(0), memory_size(0), editor(editor), save_point_valid(true), save_point(nullptr) {
 	////
 }
 
@@ -546,42 +546,49 @@ void ActionQueue::addBatch(BatchAction* batch, int stacking_delay) {
 	// Commit any uncommited actions...
 	batch->commit();
 
-	// Update title
-	if (batch->isNoSelection() && editor.getMap().doChange()) {
-		g_gui.UpdateTitle();
-	}
-
 	if (batch->getType() == ACTION_REMOTE) {
+		// Changes from other live session users are not in this history, so undo cannot take them back
+		if (batch->isNoSelection()) {
+			editor.getMap().markChanged();
+		}
 		delete batch;
 		return;
 	}
 
-	while (current != actions.size()) {
-		memory_size -= actions.back()->memsize();
-		BatchAction* todelete = actions.back();
-		actions.pop_back();
-		delete todelete;
+	if (current != actions.size()) {
+		// The redo steps are deleted. When the save point is among them it stays reachable
+		// only if the history is at it already (just selection steps in between).
+		const bool at_save_point = isAtSavePoint();
+		bool save_point_deleted = false;
+		while (current != actions.size()) {
+			memory_size -= actions.back()->memsize();
+			BatchAction* todelete = actions.back();
+			if (save_point_valid && todelete == save_point) {
+				save_point_deleted = true;
+			}
+			actions.pop_back();
+			delete todelete;
+		}
+		if (save_point_deleted) {
+			save_point_valid = at_save_point;
+			save_point = current > 0 ? actions.at(current - 1) : nullptr;
+		}
 	}
 
 	while (memory_size > size_t(1024 * 1024 * g_settings.getInteger(Config::UNDO_MEM_SIZE)) && !actions.empty()) {
-		memory_size -= actions.front()->memsize();
-		delete actions.front();
-		actions.pop_front();
-		current--;
+		popFrontBatch();
 	}
 
 	if (actions.size() > size_t(g_settings.getInteger(Config::UNDO_SIZE)) && !actions.empty()) {
-		memory_size -= actions.front()->memsize();
-		BatchAction* todelete = actions.front();
-		actions.pop_front();
-		delete todelete;
-		current--;
+		popFrontBatch();
 	}
 
 	do {
 		if (!actions.empty()) {
 			BatchAction* lastAction = actions.back();
-			if (lastAction->type == batch->type && g_settings.getInteger(Config::GROUP_ACTIONS) && time(nullptr) - stacking_delay < lastAction->timestamp) {
+			// Never merge into the save point, or undoing the new change would also undo saved work
+			const bool is_save_point = save_point_valid && lastAction == save_point;
+			if (!is_save_point && lastAction->type == batch->type && g_settings.getInteger(Config::GROUP_ACTIONS) && time(nullptr) - stacking_delay < lastAction->timestamp) {
 				lastAction->merge(batch);
 				lastAction->timestamp = time(nullptr);
 				memory_size -= lastAction->memsize();
@@ -595,6 +602,25 @@ void ActionQueue::addBatch(BatchAction* batch, int stacking_delay) {
 		batch->timestamp = time(nullptr);
 		current++;
 	} while (false);
+
+	updateMapChanged();
+}
+
+void ActionQueue::popFrontBatch() {
+	BatchAction* batch = actions.front();
+	if (save_point_valid) {
+		if (save_point == batch) {
+			// The start of the history is now the saved state
+			save_point = nullptr;
+		} else if (!save_point && batch->isNoSelection()) {
+			// The saved state dropped off the history
+			save_point_valid = false;
+		}
+	}
+	memory_size -= batch->memsize();
+	actions.pop_front();
+	delete batch;
+	current--;
 }
 
 void ActionQueue::addAction(Action* action, int stacking_delay) {
@@ -631,10 +657,7 @@ bool ActionQueue::undo() {
 			batch->undo();
 		}
 
-		// Update title
-		if (batch && batch->isNoSelection() && editor.getMap().doChange()) {
-			g_gui.UpdateTitle();
-		}
+		updateMapChanged();
 		return true;
 	}
 	return false;
@@ -648,10 +671,7 @@ bool ActionQueue::redo() {
 		}
 		current++;
 
-		// Update title
-		if (batch && batch->isNoSelection() && editor.getMap().doChange()) {
-			g_gui.UpdateTitle();
-		}
+		updateMapChanged();
 		return true;
 	}
 	return false;
@@ -667,11 +687,51 @@ bool ActionQueue::hasChanges() const {
 }
 
 void ActionQueue::clear() {
+	const bool at_save_point = isAtSavePoint();
 	for (BatchAction* batch : actions) {
 		delete batch;
 	}
 	actions.clear();
 	current = 0;
+	memory_size = 0;
+	// The empty history starts at the current state
+	save_point_valid = at_save_point;
+	save_point = nullptr;
+}
+
+void ActionQueue::setSavePoint() {
+	save_point_valid = true;
+	save_point = current > 0 ? actions.at(current - 1) : nullptr;
+}
+
+bool ActionQueue::isAtSavePoint() const {
+	if (!save_point_valid) {
+		return false;
+	}
+
+	size_t save_index = 0;
+	if (save_point) {
+		const auto it = std::find(actions.begin(), actions.end(), save_point);
+		if (it == actions.end()) {
+			return false;
+		}
+		save_index = std::distance(actions.begin(), it) + 1;
+	}
+
+	const size_t from = std::min(save_index, current);
+	const size_t to = std::max(save_index, current);
+	for (size_t index = from; index < to; ++index) {
+		if (actions.at(index)->isNoSelection()) {
+			return false;
+		}
+	}
+	return true;
+}
+
+void ActionQueue::updateMapChanged() {
+	if (editor.getMap().setHistoryChanged(!isAtSavePoint())) {
+		g_gui.UpdateTitle();
+	}
 }
 
 wxString ActionQueue::createLabel(ActionIdentifier type) {

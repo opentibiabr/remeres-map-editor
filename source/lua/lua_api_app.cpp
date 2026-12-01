@@ -148,7 +148,6 @@ namespace LuaAPI {
 			if (!action->empty()) {
 				batch->addAndCommitAction(action.release());
 				editor->addBatch(batch.release());
-				editor->getMap().doChange();
 				g_gui.RefreshView();
 			}
 
