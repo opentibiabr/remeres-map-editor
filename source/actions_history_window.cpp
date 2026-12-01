@@ -62,7 +62,11 @@ void HistoryListBox::OnDrawItem(wxDC &dc, const wxRect &rect, size_t index) cons
 	const BatchAction* action = actions->getAction(index - 1);
 	if (action) {
 		const wxBitmap &bitmap = getIconBitmap(action->getType());
-		dc.DrawBitmap(bitmap, rect.GetX() + 4, rect.GetY() + 4, true);
+		// A step type with no icon must not reach DrawBitmap: wxWidgets
+		// asserts on an invalid bitmap, which can stop the editor.
+		if (bitmap.IsOk()) {
+			dc.DrawBitmap(bitmap, rect.GetX() + 4, rect.GetY() + 4, true);
+		}
 		dc.DrawText(action->getLabel(), rect.GetX() + 28, rect.GetY() + 3);
 	} else {
 		dc.DrawBitmap(open_bitmap, rect.GetX() + 4, rect.GetY() + 4, true);
@@ -105,6 +109,8 @@ const wxBitmap &HistoryListBox::getIconBitmap(ActionIdentifier identifier) const
 		case ACTION_REPLACE_ITEMS:
 			return replace_bitmap;
 		case ACTION_CHANGE_PROPERTIES:
+			return change_bitmap;
+		case ACTION_LUA_SCRIPT:
 			return change_bitmap;
 		case ACTION_REPLACE_BUILDING_WALLS:
 			return change_bitmap;
