@@ -409,7 +409,34 @@ bool AutosaveManager::ShouldAutosave(Editor &editor, int64_t now) {
 	return true;
 }
 
+void AutosaveManager::DropCopiesOfSavedMaps() {
+	for (int i = 0; i < g_gui.GetTabCount(); ++i) {
+		auto* mapTab = dynamic_cast<MapTab*>(g_gui.GetTab(i));
+		if (!mapTab || !mapTab->GetEditor()) {
+			continue;
+		}
+
+		Editor &editor = *mapTab->GetEditor();
+		AutosaveState &state = editor.autosave;
+		if (state.folder.empty() || editor.getMap().hasChanged()) {
+			continue;
+		}
+
+		// Undo went back to the saved state, so the copy would only bring back undone changes
+		spdlog::info("Autosave: {} matches its saved file again, deleting the recovery copy", nstr(wxstr(editor.getMap().getName())));
+		removeFolder(state.folder);
+		state.folder.clear();
+		state.lastCopyTime = 0;
+		state.pendingSince = 0;
+		state.saveFailed = false;
+	}
+}
+
 void AutosaveManager::OnTimer() {
+	if (!shuttingDown && !writing && g_gui.tabbook) {
+		DropCopiesOfSavedMaps();
+	}
+
 	if (!CanAutosaveNow()) {
 		return;
 	}

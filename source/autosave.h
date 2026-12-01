@@ -79,6 +79,8 @@ public:
 	void OnTimer();
 
 private:
+	// Deletes the copies of maps that have no unsaved changes any more, such as after undoing back to the save
+	void DropCopiesOfSavedMaps();
 	bool CanAutosaveNow() const;
 	bool ShouldAutosave(Editor &editor, int64_t now);
 	bool WriteCopy(Editor &editor, wxString &error);
