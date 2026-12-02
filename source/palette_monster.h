@@ -20,6 +20,45 @@
 
 #include "palette_common.h"
 
+class MonsterBrush;
+
+// Lists monster brushes; each row shows a tick box, the monster's picture and its name.
+// The list does not own the ticks: it shows the ones in the vector it is given and sends
+// wxEVT_CHECKLISTBOX with the row index when the user clicks a tick box or presses Space.
+class MonsterListBox : public wxVListBox {
+public:
+	MonsterListBox(wxWindow* parent, wxWindowID id, const std::vector<MonsterBrush*> &ticked, int bestRows);
+	~MonsterListBox() final = default;
+
+	void SetMonsters(std::vector<MonsterBrush*> newMonsters);
+	MonsterBrush* GetMonster(size_t index) const;
+	int FindMonster(const MonsterBrush* brush) const;
+	int FindMonster(const wxString &name) const;
+	size_t GetMonsterCount() const {
+		return monsters.size();
+	}
+
+	void OnDrawItem(wxDC &dc, const wxRect &rect, size_t index) const override;
+	void OnDrawBackground(wxDC &dc, const wxRect &rect, size_t index) const override;
+	wxCoord OnMeasureItem(size_t index) const override;
+
+protected:
+	wxSize DoGetBestClientSize() const override;
+
+	void OnMouseClick(wxMouseEvent &event);
+	void OnKeyDown(wxKeyEvent &event);
+
+	bool IsTicked(const MonsterBrush* brush) const;
+	wxRect GetCheckBoxRect(const wxRect &rowRect) const;
+	void SendTickEvent(size_t index);
+	static void DrawMonsterSprite(wxDC &dc, const MonsterBrush* brush, int x, int y);
+
+	std::vector<MonsterBrush*> monsters;
+	const std::vector<MonsterBrush*> &ticked;
+	const MonsterBrush* last_clicked = nullptr;
+	int bestRows;
+};
+
 class MonsterPalettePanel : public PalettePanel {
 public:
 	MonsterPalettePanel(wxWindow* parent, wxWindowID id = wxID_ANY);
@@ -47,6 +86,11 @@ protected:
 	void SelectTileset(size_t index);
 	void SelectMonster(size_t index);
 	void SelectMonster(std::string name);
+	// Fills the monster list from the selected tileset, keeping names that match the search
+	void FillMonsterList(const std::string &search);
+	// Adds the monster to the ticked monsters, or removes it if it is already there
+	void ToggleTicked(MonsterBrush* brush);
+	void UpdateTicked();
 
 public:
 	// Event handling
@@ -56,8 +100,12 @@ public:
 
 	void OnTilesetChange(wxCommandEvent &event);
 	void OnListBoxChange(wxCommandEvent &event);
+	void OnListBoxCheck(wxCommandEvent &event);
+	void OnTickedListCheck(wxCommandEvent &event);
+	void OnClickUntickAll(wxCommandEvent &event);
 	void OnClickMonsterBrushButton(wxCommandEvent &event);
 	void OnClickSpawnMonsterBrushButton(wxCommandEvent &event);
+	void OnSize(wxSizeEvent &event);
 	void OnSetFocus(wxFocusEvent &event);
 	void OnKillFocus(wxFocusEvent &event);
 	void OnChangeMonsterNameSearch(wxCommandEvent &event);
@@ -69,13 +117,21 @@ protected:
 	wxChoice* tileset_choice;
 	wxTextCtrl* monster_name_text;
 	wxButton* monster_search_button;
-	SortableListBox* monster_list;
+	MonsterListBox* monster_list;
+	wxStaticBoxSizer* ticked_sizer;
+	MonsterListBox* ticked_list;
+	wxButton* untick_all_button;
 	wxToggleButton* monster_brush_button;
 	wxToggleButton* spawn_monster_brush_button;
+	wxGridSizer* brush_button_sizer;
+	wxFlexGridSizer* field_grid;
 	wxSpinCtrl* monster_spawntime_spin;
 	wxSpinCtrl* spawn_monster_size_spin;
 	wxSpinCtrl* monster_spawndensity_spin;
 	wxSpinCtrl* monsterDefaultWeight = nullptr;
+
+	// Monsters used by the spawn brush, in the order they were ticked
+	std::vector<MonsterBrush*> ticked_monsters;
 
 	bool handling_event;
 
