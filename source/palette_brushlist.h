@@ -223,7 +223,6 @@ public:
 	void OnClickAddTileset(wxCommandEvent &WXUNUSED(event));
 	void OnClickAddItemToTileset(wxCommandEvent &WXUNUSED(event));
 
-
 protected:
 	wxSizer* sizer = newd wxBoxSizer(wxVERTICAL);
 	PaletteType paletteType;
