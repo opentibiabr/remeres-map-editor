@@ -164,6 +164,7 @@ public: // Functions
 	Item* getItemAt(int index) const;
 	void addItem(Item* item);
 	void addItem(Item* item, const ItemType &type);
+	// Preserve serialized item order instead of applying brush insertion priorities.
 	void addLoadedItem(Item* item, const ItemType &type);
 	bool removeItem(const Item* item);
 	void clearGround();
@@ -247,6 +248,8 @@ public: // Functions
 	// Get the (first) wall of this tile
 	Item* getWall() const;
 	bool hasWall() const;
+	// If a wall on this tile keeps the grounds on each of its sides from bordering each other
+	bool hasBorderBlockingWall() const;
 	// Remove all walls from the tile (for autowall) (only of those belonging to the specified brush
 	void cleanWalls(WallBrush* brush);
 	// Remove all walls from the tile
@@ -260,7 +263,7 @@ public: // Functions
 	// Tableize (name sucks even worse, I know) this tile
 	void tableize(BaseMap* parent);
 	// Carpetize (name sucks even worse than last one, I know) this tile
-	void carpetize(BaseMap* parent);
+	void carpetize(BaseMap* parent, bool keepGroundBorders = false, const CarpetBrush* paintedBrush = nullptr);
 
 	// Has to do with houses
 	bool isHouseTile() const noexcept;
