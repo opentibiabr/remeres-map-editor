@@ -235,6 +235,7 @@ bool Editor::hasChanges() const {
 
 void Editor::clearChanges() {
 	map.clearChanges();
+	actionQueue->setSavePoint();
 }
 
 void Editor::saveMap(FileName filename, bool showdialog) {
@@ -837,6 +838,7 @@ bool Editor::importMap(FileName filename, int import_x_offset, int import_y_offs
 	map.setHeight(newsize_y);
 	g_gui.PopupDialog("Success", "Map imported successfully, " + i2ws(discarded_tiles) + " tiles were discarded as invalid.", wxOK);
 
+	map.markChanged();
 	g_gui.RefreshPalettes();
 	g_gui.FitViewToMap();
 
@@ -881,6 +883,9 @@ void Editor::borderizeMap(bool showdialog) {
 	if (showdialog) {
 		g_gui.DestroyLoadBar();
 	}
+	if (tiles_done > 0) {
+		map.markChanged();
+	}
 }
 
 void Editor::randomizeSelection() {
@@ -916,6 +921,7 @@ void Editor::randomizeMap(bool showdialog) {
 		g_gui.CreateLoadBar("Randomizing map...");
 	}
 
+	bool changed = false;
 	uint64_t tiles_done = 0;
 	for (TileLocation* tileLocation : map) {
 		if (showdialog && tiles_done % 4096 == 0) {
@@ -945,12 +951,16 @@ void Editor::randomizeMap(bool showdialog) {
 				newGround->setUniqueID(uniqueId);
 			}
 			tile->update();
+			changed = true;
 		}
 		++tiles_done;
 	}
 
 	if (showdialog) {
 		g_gui.DestroyLoadBar();
+	}
+	if (changed) {
+		map.markChanged();
 	}
 }
 
@@ -960,12 +970,14 @@ void Editor::clearInvalidHouseTiles(bool showdialog) {
 	}
 
 	Houses &houses = map.houses;
+	bool changed = false;
 
 	HouseMap::iterator iter = houses.begin();
 	while (iter != houses.end()) {
 		House* h = iter->second;
 		if (map.towns.getTown(h->townid) == nullptr) {
 			iter = houses.erase(iter);
+			changed = true;
 		} else {
 			++iter;
 		}
@@ -982,6 +994,7 @@ void Editor::clearInvalidHouseTiles(bool showdialog) {
 		if (tile->isHouseTile()) {
 			if (houses.getHouse(tile->getHouseID()) == nullptr) {
 				tile->setHouse(nullptr);
+				changed = true;
 			}
 		}
 		++tiles_done;
@@ -989,6 +1002,9 @@ void Editor::clearInvalidHouseTiles(bool showdialog) {
 
 	if (showdialog) {
 		g_gui.DestroyLoadBar();
+	}
+	if (changed) {
+		map.markChanged();
 	}
 }
 
@@ -2023,6 +2039,10 @@ LiveServer* Editor::StartLiveServer() {
 
 	delete actionQueue;
 	actionQueue = newd NetworkedActionQueue(*this);
+	// The new history cannot undo back to the last save
+	if (map.hasChanged()) {
+		map.doChange();
+	}
 
 	return live_server;
 }
@@ -2052,6 +2072,10 @@ void Editor::CloseLiveServer() {
 
 		delete actionQueue;
 		actionQueue = newd ActionQueue(*this);
+		// The new history cannot undo back to the last save
+		if (map.hasChanged()) {
+			map.doChange();
+		}
 	}
 
 	NetworkConnection &connection = NetworkConnection::getInstance();

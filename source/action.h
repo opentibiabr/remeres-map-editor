@@ -259,15 +259,29 @@ public:
 
 	bool hasChanges() const;
 
+	// Remembers the current point in the history as the state of the map file (after a save or load)
+	void setSavePoint();
+	// True when the history is at the save point, or only selection steps lie between them
+	bool isAtSavePoint() const;
+
 	void generateLabels();
 
 protected:
 	static wxString createLabel(ActionIdentifier type);
 
+	// Marks the map saved or unsaved by the save point and updates the title
+	void updateMapChanged();
+	void popFrontBatch();
+
 	size_t current;
 	size_t memory_size;
 	Editor &editor;
 	ActionList actions;
+
+	// The batch that was current at the last save or load, nullptr for the start of the history.
+	// Kept as a pointer because trimming the front of the history shifts the indices.
+	bool save_point_valid;
+	const BatchAction* save_point;
 };
 
 #endif
