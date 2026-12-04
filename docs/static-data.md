@@ -140,7 +140,9 @@ Navigation covers occupied chunks on floors `0..15`, including cells with zero m
 
 ### Map asset origin projection
 
-Generated `MINIMAP`, `SATELLITE`, and navigation descriptors store their `topleft` coordinates in the ground-floor projection:
+Generated `MINIMAP` descriptors of the surface floors (`0..7`) store the world position of the chunk, as the CipSoft client assets do: `topleft.posx = worldChunkStartX`, `topleft.posy = worldChunkStartY`.
+
+`SATELLITE`, underground `MINIMAP` (floors `8..15`), and navigation descriptors store their `topleft` coordinates in the ground-floor projection:
 
 - `floorOffset = 7 - floor`
 - `topleft.posx = worldChunkStartX + floorOffset`
