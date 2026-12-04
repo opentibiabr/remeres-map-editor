@@ -708,6 +708,8 @@ wxString ActionQueue::createLabel(ActionIdentifier type) {
 			return "Lua Script";
 		case ACTION_REPLACE_BUILDING_WALLS:
 			return "Replace Building Walls";
+		case ACTION_REMOVE_REDUNDANT_ITEMS:
+			return "Remove Redundant Items";
 		default:
 			return wxEmptyString;
 	}
