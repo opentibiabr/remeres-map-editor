@@ -1823,7 +1823,9 @@ void Editor::drawInternal(const PositionVector &tilestodraw, PositionVector &til
 					action->addChange(newd Change(new_tile));
 				}
 			} else if (brush->isCarpet()) {
-				if (tile && tile->hasCarpet()) {
+				// With automagic off, carpet pieces stay as placed: neither the
+				// painted tile nor its neighbours are reshaped.
+				if (tile && tile->hasCarpet() && g_settings.getInteger(Config::USE_AUTOMAGIC)) {
 					Tile* new_tile = tile->deepCopy(map);
 					new_tile->carpetize(&map, true, brush->asCarpet());
 					action->addChange(newd Change(new_tile));
