@@ -26,6 +26,10 @@
 #include "monsters.h"
 #include "npcs.h"
 
+#include "sprites.h"
+
+#include <wx/dcbuffer.h>
+
 // ============================================================================
 // Brush Palette Panel
 // A common class for terrain/doodad/item/raw palette
@@ -33,8 +37,6 @@
 BEGIN_EVENT_TABLE(BrushPalettePanel, PalettePanel)
 EVT_BUTTON(wxID_ADD, BrushPalettePanel::OnClickAddItemToTileset)
 EVT_BUTTON(wxID_NEW, BrushPalettePanel::OnClickAddTileset)
-EVT_BUTTON(wxID_FORWARD, BrushPalettePanel::OnNextPage)
-EVT_BUTTON(wxID_BACKWARD, BrushPalettePanel::OnPreviousPage)
 EVT_CHOICEBOOK_PAGE_CHANGING(wxID_ANY, BrushPalettePanel::OnSwitchingPage)
 EVT_CHOICEBOOK_PAGE_CHANGED(wxID_ANY, BrushPalettePanel::OnPageChanged)
 END_EVENT_TABLE()
@@ -53,8 +55,6 @@ BrushPalettePanel::BrushPalettePanel(wxWindow* parent, const TilesetContainer &t
 		AddTilesetEditor();
 	}
 
-	sizer->Add(pageInfoSizer);
-
 	for (auto it = tilesets.begin(); it != tilesets.end(); ++it) {
 		const auto tilesetCategory = it->second->getCategory(category);
 		if (tilesetCategory && !tilesetCategory->brushlist.empty()) {
@@ -64,53 +64,6 @@ BrushPalettePanel::BrushPalettePanel(wxWindow* parent, const TilesetContainer &t
 	}
 
 	SetSizerAndFit(sizer);
-}
-
-BrushPalettePanel::~BrushPalettePanel() {
-	if (currentPageCtrl) {
-		currentPageCtrl->Unbind(wxEVT_SET_FOCUS, &BrushPalettePanel::OnSetFocus, this);
-		currentPageCtrl->Unbind(wxEVT_KILL_FOCUS, &BrushPalettePanel::OnKillFocus, this);
-		currentPageCtrl->Unbind(wxEVT_TEXT_ENTER, &BrushPalettePanel::OnSetPage, this);
-	}
-}
-
-void BrushPalettePanel::OnSetFocus(wxFocusEvent &event) {
-	g_gui.DisableHotkeys();
-	event.Skip();
-}
-
-void BrushPalettePanel::OnKillFocus(wxFocusEvent &event) {
-	g_gui.EnableHotkeys();
-	event.Skip();
-}
-
-void BrushPalettePanel::RemovePagination() {
-	pageInfoSizer->ShowItems(false);
-	pageInfoSizer->Clear();
-}
-
-void BrushPalettePanel::AddPagination() {
-	RemovePagination();
-
-	const auto buttonsSize = wxSize(55, 25);
-	const auto middleElementsSize = wxSize(35, 25);
-
-	nextPageButton = newd wxButton(this, wxID_FORWARD, "->", wxDefaultPosition, buttonsSize);
-	currentPageCtrl = newd wxTextCtrl(this, wxID_ANY, "1", wxDefaultPosition, middleElementsSize, wxTE_PROCESS_ENTER, wxTextValidator(wxFILTER_DIGITS));
-	pageInfo = newd wxStaticText(this, wxID_ANY, "/x", wxPoint(0, 5), middleElementsSize);
-	previousPageButton = newd wxButton(this, wxID_BACKWARD, "<-", wxDefaultPosition, buttonsSize);
-
-	currentPageCtrl->Bind(wxEVT_SET_FOCUS, &BrushPalettePanel::OnSetFocus, this);
-	currentPageCtrl->Bind(wxEVT_KILL_FOCUS, &BrushPalettePanel::OnKillFocus, this);
-	currentPageCtrl->Bind(wxEVT_TEXT_ENTER, &BrushPalettePanel::OnSetPage, this);
-
-	pageInfoSizer->Add(previousPageButton, wxEXPAND);
-	pageInfoSizer->AddSpacer(15);
-	pageInfoSizer->Add(currentPageCtrl);
-	pageInfoSizer->AddSpacer(5);
-	pageInfoSizer->Add(pageInfo);
-	pageInfoSizer->AddSpacer(15);
-	pageInfoSizer->Add(nextPageButton, wxEXPAND);
 }
 
 void BrushPalettePanel::AddTilesetEditor() {
@@ -165,12 +118,6 @@ BrushListType BrushPalettePanel::GetListType() const {
 void BrushPalettePanel::SetListType(BrushListType newListType) {
 	if (!choicebook) {
 		return;
-	}
-
-	RemovePagination();
-
-	if (newListType == BRUSHLIST_SMALL_ICONS || newListType == BRUSHLIST_LARGE_ICONS) {
-		AddPagination();
 	}
 
 	for (auto pageIndex = 0; pageIndex < choicebook->GetPageCount(); ++pageIndex) {
@@ -282,13 +229,6 @@ void BrushPalettePanel::OnSwitchingPage(wxChoicebookEvent &event) {
 	const auto panel = dynamic_cast<BrushPanel*>(page);
 	if (panel) {
 		panel->OnSwitchIn();
-		const auto &brushbox = panel->GetBrushBox();
-		const auto currentPage = brushbox->GetCurrentPage();
-		const auto totalPages = brushbox->GetTotalPages();
-		SetPageInfo(wxString::Format("/%d", totalPages));
-		SetCurrentPage(wxString::Format("%d", currentPage));
-		EnableNextPage(totalPages > currentPage);
-		EnablePreviousPage(currentPage > 1);
 		for (const auto palettePanel : tool_bars) {
 			palettePanel->SelectBrush(rememberedBrushes[panel]);
 		}
@@ -342,82 +282,6 @@ void BrushPalettePanel::OnClickAddItemToTileset(wxCommandEvent &WXUNUSED(event))
 			g_gui.RebuildPalettes();
 		}
 	}
-}
-
-void BrushPalettePanel::OnPageUpdate(BrushBoxInterface* brushbox, int page) {
-	if (brushbox->SetPage(page)) {
-		const auto currentPage = brushbox->GetCurrentPage();
-		const auto totalPages = brushbox->GetTotalPages();
-		currentPageCtrl->SetValue(wxString::Format("%d", currentPage));
-		Fit();
-		g_gui.aui_manager->Update();
-		brushbox->SelectFirstBrush();
-		nextPageButton->Enable(totalPages > currentPage);
-		previousPageButton->Enable(currentPage > 1);
-	}
-}
-
-void BrushPalettePanel::OnSetPage(wxCommandEvent &WXUNUSED(event)) {
-	const auto &brushPanel = dynamic_cast<BrushPanel*>(choicebook->GetCurrentPage());
-	if (!brushPanel) {
-		return;
-	}
-
-	const auto &brushbox = brushPanel->GetBrushBox();
-
-	int page;
-	if (!currentPageCtrl->GetValue().ToInt(&page)) {
-		return;
-	}
-
-	if (page > brushbox->GetTotalPages() || page < 1) {
-		return;
-	}
-
-	OnPageUpdate(brushbox, page);
-}
-
-void BrushPalettePanel::OnNextPage(wxCommandEvent &WXUNUSED(event)) {
-	const auto &brushPanel = dynamic_cast<BrushPanel*>(choicebook->GetCurrentPage());
-	if (brushPanel) {
-		const auto &brushbox = brushPanel->GetBrushBox();
-		OnPageUpdate(brushbox, brushbox->GetCurrentPage() + 1);
-	}
-}
-void BrushPalettePanel::OnPreviousPage(wxCommandEvent &WXUNUSED(event)) {
-	const auto &brushPanel = dynamic_cast<BrushPanel*>(choicebook->GetCurrentPage());
-	if (brushPanel) {
-		const auto &brushbox = brushPanel->GetBrushBox();
-		OnPageUpdate(brushbox, brushbox->GetCurrentPage() - 1);
-	}
-}
-
-void BrushPalettePanel::EnableNextPage(bool enable /* = true*/) {
-	if (!nextPageButton) {
-		return;
-	}
-	nextPageButton->Enable(enable);
-}
-
-void BrushPalettePanel::EnablePreviousPage(bool enable /* = true*/) {
-	if (!previousPageButton) {
-		return;
-	}
-	previousPageButton->Enable(enable);
-}
-
-void BrushPalettePanel::SetPageInfo(const wxString &text) {
-	if (!pageInfo) {
-		return;
-	}
-	pageInfo->SetLabelText(text);
-}
-
-void BrushPalettePanel::SetCurrentPage(const wxString &value) {
-	if (!currentPageCtrl) {
-		return;
-	}
-	currentPageCtrl->SetValue(value);
 }
 
 // ============================================================================
@@ -554,210 +418,224 @@ BrushBoxInterface* BrushPanel::GetBrushBox() const {
 // ============================================================================
 // BrushIconBox
 
-BEGIN_EVENT_TABLE(BrushIconBox, wxScrolledWindow)
-// Listbox style
-EVT_TOGGLEBUTTON(wxID_ANY, BrushIconBox::OnClickBrushButton)
+BEGIN_EVENT_TABLE(BrushIconBox, wxVScrolledWindow)
+EVT_PAINT(BrushIconBox::OnPaint)
+EVT_SIZE(BrushIconBox::OnSize)
+EVT_LEFT_DOWN(BrushIconBox::OnLeftDown)
+EVT_MOTION(BrushIconBox::OnMotion)
+EVT_LEAVE_WINDOW(BrushIconBox::OnLeaveWindow)
+EVT_KEY_DOWN(BrushIconBox::OnKey)
 END_EVENT_TABLE()
 
 BrushIconBox::BrushIconBox(wxWindow* parent, const TilesetCategory* tileset, RenderSize rsz) :
-	wxScrolledWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL),
+	wxVScrolledWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL | wxWANTS_CHARS),
 	BrushBoxInterface(tileset),
-	iconSize(rsz) {
+	iconSize(rsz),
+	cellSize(rsz == RENDER_SIZE_32x32 ? 36 : 20) {
 	ASSERT(tileset->getType() >= TILESET_UNKNOWN && tileset->getType() <= TILESET_HOUSE);
-	width = iconSize == RENDER_SIZE_32x32 ? std::max(g_settings.getInteger(Config::PALETTE_COL_COUNT) / 2 + 1, 1) : std::max(g_settings.getInteger(Config::PALETTE_COL_COUNT) + 1, 1);
-	height = iconSize == RENDER_SIZE_32x32 ? std::max(g_settings.getInteger(Config::PALETTE_ROW_COUNT) / 2 + 1, 1) : std::max(g_settings.getInteger(Config::PALETTE_ROW_COUNT) + 1, 1);
-
-	const auto totalItems = (width * height);
-	totalPages = (tileset->brushlist.size() / totalItems) + 1;
-
-	SetScrollbars(20, 20, 8, 0, 0, 0, false);
-
-	brushButtons.reserve(totalItems);
-
-	LoadContentByPage();
-
-	const auto &brushPalettePanel = g_gui.GetParentWindowByType<BrushPalettePanel*>(this);
-	brushPalettePanel->SetPageInfo(wxString::Format("/%d", totalPages));
-	brushPalettePanel->EnableNextPage(totalPages > currentPage);
-	brushPalettePanel->EnablePreviousPage(currentPage > 1);
+	SetBackgroundStyle(wxBG_STYLE_PAINT);
+	SetMinClientSize(wxSize(cellSize, cellSize));
+	UpdateLayout();
 }
 
-bool BrushIconBox::LoadContentByPage(int page /* = 1 */) {
-	if (page <= 0 || page > totalPages) {
-		return false;
+wxCoord BrushIconBox::OnGetRowHeight(size_t WXUNUSED(row)) const {
+	return cellSize;
+}
+
+wxSize BrushIconBox::DoGetBestClientSize() const {
+	// Five columns, as the paged palette had, and a few rows; the palette
+	// window stretches the grid to whatever space it has.
+	return wxSize(cellSize * 5, cellSize * 4);
+}
+
+bool BrushIconBox::UpdateLayout() {
+	const auto newColumns = std::max(1, GetClientSize().GetWidth() / cellSize);
+	const auto changed = newColumns != columns;
+	columns = newColumns;
+	const auto count = static_cast<int>(tileset->size());
+	SetRowCount((count + columns - 1) / columns);
+	return changed;
+}
+
+void BrushIconBox::OnSize(wxSizeEvent &event) {
+	// Keep the brush at the top left in view when the column count changes
+	const auto firstIndex = static_cast<int>(GetVisibleRowsBegin()) * columns;
+	if (UpdateLayout() && !scrollToSelectionPending) {
+		ScrollToRow(firstIndex / columns);
 	}
+	Refresh();
+	event.Skip();
+}
 
-	currentPage = page;
-
-	const auto startOffset = (width * height) * (page - 1);
-	auto endOffset = (width * height) * page;
-	endOffset = page > 1 ? endOffset : startOffset + endOffset;
-	endOffset = endOffset > tileset->brushlist.size() ? tileset->brushlist.size() : endOffset;
-
-	if (stacksizer) {
-		stacksizer->ShowItems(false);
-		stacksizer->Clear();
-		rowsizers.clear();
-		brushButtons.clear();
+int BrushIconBox::HitTest(const wxPoint &point) const {
+	if (point.x < 0 || point.y < 0) {
+		return -1;
 	}
+	const auto column = point.x / cellSize;
+	if (column >= columns) {
+		return -1;
+	}
+	const auto row = VirtualHitTest(point.y);
+	if (row == wxNOT_FOUND) {
+		return -1;
+	}
+	const auto index = row * columns + column;
+	return index < static_cast<int>(tileset->size()) ? index : -1;
+}
 
-	stacksizer = newd wxBoxSizer(wxVERTICAL);
-	SetSizer(stacksizer);
+void BrushIconBox::DrawCell(wxDC &dc, int index, int x, int y) const {
+	// Same look as the old toggle buttons (DCButton): black square with a
+	// raised bevel, sunken when selected.
+	static const wxPen highlightPen(wxColor(0xFF, 0xFF, 0xFF), 1, wxPENSTYLE_SOLID);
+	static const wxPen darkHighlightPen(wxColor(0xD4, 0xD0, 0xC8), 1, wxPENSTYLE_SOLID);
+	static const wxPen lightShadowPen(wxColor(0x80, 0x80, 0x80), 1, wxPENSTYLE_SOLID);
+	static const wxPen shadowPen(wxColor(0x40, 0x40, 0x40), 1, wxPENSTYLE_SOLID);
 
-	auto rowSizer = newd wxBoxSizer(wxHORIZONTAL);
+	const auto size = cellSize;
+	const auto selected = index == selectedIndex;
 
-	for (auto i = startOffset; i < endOffset; ++i) {
-		const auto brushButton = newd BrushButton(this, tileset->brushlist[i], iconSize);
-		brushButtons.emplace_back(brushButton);
-		rowSizer->Add(brushButton);
+	dc.SetBrush(*wxBLACK_BRUSH);
+	dc.SetPen(*wxBLACK_PEN);
+	dc.DrawRectangle(x, y, size, size);
 
-		if (brushButtons.size() % width == 0) {
-			stacksizer->Add(rowSizer);
-			rowsizers.emplace_back(rowSizer);
-			rowSizer = newd wxBoxSizer(wxHORIZONTAL);
+	const auto &outerTopLeft = selected ? shadowPen : highlightPen;
+	const auto &innerTopLeft = selected ? lightShadowPen : darkHighlightPen;
+	const auto &innerBottomRight = selected ? darkHighlightPen : lightShadowPen;
+	const auto &outerBottomRight = selected ? highlightPen : shadowPen;
+
+	dc.SetPen(outerTopLeft);
+	dc.DrawLine(x, y, x + size - 1, y);
+	dc.DrawLine(x, y + 1, x, y + size - 1);
+	dc.SetPen(innerTopLeft);
+	dc.DrawLine(x + 1, y + 1, x + size - 2, y + 1);
+	dc.DrawLine(x + 1, y + 2, x + 1, y + size - 2);
+	dc.SetPen(innerBottomRight);
+	dc.DrawLine(x + size - 2, y + 1, x + size - 2, y + size - 2);
+	dc.DrawLine(x + 1, y + size - 2, x + size - 1, y + size - 2);
+	dc.SetPen(outerBottomRight);
+	dc.DrawLine(x + size - 1, y, x + size - 1, y + size - 1);
+	dc.DrawLine(x, y + size - 1, x + size, y + size - 1);
+
+	const auto spriteSize = iconSize == RENDER_SIZE_32x32 ? SPRITE_SIZE_32x32 : SPRITE_SIZE_16x16;
+	if (const auto sprite = g_gui.gfx.getSprite(tileset->brushlist[index]->getLookID()); sprite) {
+		sprite->DrawTo(&dc, spriteSize, x + 2, y + 2);
+	}
+	if (selected && g_settings.getInteger(Config::USE_GUI_SELECTION_SHADOW)) {
+		if (const auto marker = g_gui.gfx.getSprite(EDITOR_SPRITE_SELECTION_MARKER); marker) {
+			marker->DrawTo(&dc, spriteSize, x + 2, y + 2);
 		}
 	}
+}
 
-	if (rowsizers.size() <= 0 || rowSizer != rowsizers.back()) {
-		stacksizer->Add(rowSizer);
-		rowsizers.emplace_back(rowSizer);
+void BrushIconBox::OnPaint(wxPaintEvent &WXUNUSED(event)) {
+	wxAutoBufferedPaintDC dc(this);
+	if (scrollToSelectionPending) {
+		// First paint on screen: the grid has its real size now
+		scrollToSelectionPending = false;
+		if (selectedIndex >= 0) {
+			ScrollToRow(selectedIndex / columns);
+			Refresh();
+		}
 	}
+	dc.SetBackground(wxBrush(GetBackgroundColour()));
+	dc.Clear();
 
-	if (!stacksizer->AreAnyItemsShown()) {
-		stacksizer->ShowItems(true);
+	const auto count = static_cast<int>(tileset->size());
+	const auto firstRow = static_cast<int>(GetVisibleRowsBegin());
+	const auto endRow = static_cast<int>(GetVisibleRowsEnd());
+	for (auto row = firstRow; row < endRow; ++row) {
+		const auto y = (row - firstRow) * cellSize;
+		for (auto column = 0; column < columns; ++column) {
+			const auto index = row * columns + column;
+			if (index >= count) {
+				break;
+			}
+			DrawCell(dc, index, column * cellSize, y);
+		}
 	}
+}
 
-	return true;
+void BrushIconBox::OnLeftDown(wxMouseEvent &event) {
+	SetFocus();
+	const auto index = HitTest(event.GetPosition());
+	if (index < 0) {
+		return;
+	}
+	if (const auto paletteWindow = g_gui.GetParentWindowByType<PaletteWindow*>(this); paletteWindow) {
+		g_gui.ActivatePalette(paletteWindow);
+	}
+	// The GUI calls back into SelectBrush, which marks the cell
+	g_gui.SelectBrush(tileset->brushlist[index], tileset->getType());
+}
+
+void BrushIconBox::OnMotion(wxMouseEvent &event) {
+	const auto index = HitTest(event.GetPosition());
+	if (index == tooltipIndex) {
+		return;
+	}
+	tooltipIndex = index;
+	if (index < 0) {
+		UnsetToolTip();
+	} else {
+		SetToolTip(wxstr(tileset->brushlist[index]->getName()));
+	}
+}
+
+void BrushIconBox::OnLeaveWindow(wxMouseEvent &event) {
+	tooltipIndex = -1;
+	UnsetToolTip();
+	event.Skip();
+}
+
+void BrushIconBox::OnKey(wxKeyEvent &event) {
+	// Like the old buttons: keys go to the map
+	g_gui.AddPendingCanvasEvent(event);
+}
+
+void BrushIconBox::ScrollIntoView(int index) {
+	// A grid that is not on screen yet (the brush is in a tileset not shown
+	// yet) has no real size, so scroll when it is first drawn.
+	if (!IsShownOnScreen() || GetClientSize().GetHeight() < cellSize) {
+		scrollToSelectionPending = true;
+		return;
+	}
+	const auto row = static_cast<size_t>(index / columns);
+	if (!IsRowVisible(row)) {
+		ScrollToRow(row);
+	}
 }
 
 void BrushIconBox::SelectFirstBrush() {
 	if (tileset && tileset->size() > 0) {
-		Select(brushButtons[0]);
+		selectedIndex = 0;
+		ScrollToRow(0);
+		Refresh();
 	}
 }
 
 Brush* BrushIconBox::GetSelectedBrush() const {
-	if (!tileset) {
+	if (!tileset || selectedIndex < 0) {
 		return nullptr;
 	}
-
-	return selectedButton ? selectedButton->brush : nullptr;
-}
-
-bool BrushIconBox::SelectPaginatedBrush(const Brush* whatBrush, BrushPalettePanel* brushPalettePanel) {
-	const auto brushIt = std::ranges::find(tileset->brushlist.begin(), tileset->brushlist.end(), whatBrush);
-
-	if (brushIt != tileset->brushlist.end()) {
-		const auto index = static_cast<size_t>(std::distance(tileset->brushlist.begin(), brushIt));
-		const auto pageSize = static_cast<size_t>(width * height);
-		const auto page = static_cast<int>(index / pageSize) + 1;
-		if (currentPage != page) {
-			brushPalettePanel->OnPageUpdate(this, page);
-		}
-
-		const auto it = std::ranges::find_if(brushButtons, [&](const auto &brushButton) {
-			return brushButton->brush == whatBrush;
-		});
-
-		if (it != brushButtons.end()) {
-			Select(*it);
-			return true;
-		}
-
-		return false;
-	}
-
-	return false;
+	return tileset->brushlist[selectedIndex];
 }
 
 bool BrushIconBox::SelectBrush(const Brush* whatBrush) {
-	Deselect();
+	const auto oldIndex = selectedIndex;
+	selectedIndex = -1;
 
-	if (!whatBrush) {
-		return false;
-	}
-
-	const auto &brushPalettePanel = g_gui.GetParentWindowByType<BrushPalettePanel*>(GetSelfWindow());
-	const auto listType = brushPalettePanel->GetListType();
-	if (listType == BRUSHLIST_LARGE_ICONS || listType == BRUSHLIST_SMALL_ICONS) {
-		return SelectPaginatedBrush(whatBrush, brushPalettePanel);
-	}
-
-	const auto it = std::ranges::find_if(brushButtons, [&](const auto &brushButton) {
-		return brushButton->brush == whatBrush;
-	});
-
-	if (it != brushButtons.end()) {
-		Select(*it);
-		return true;
-	}
-
-	return false;
-}
-
-bool BrushIconBox::NextPage() {
-	return LoadContentByPage(currentPage + 1);
-}
-
-bool BrushIconBox::SetPage(int page) {
-	return LoadContentByPage(page);
-}
-
-bool BrushIconBox::PreviousPage() {
-	return LoadContentByPage(currentPage - 1);
-}
-
-void BrushIconBox::Select(BrushButton* brushButton) {
-	Deselect();
-	selectedButton = brushButton;
-	selectedButton->SetValue(true);
-	EnsureVisible(selectedButton);
-}
-
-void BrushIconBox::Deselect() {
-	if (selectedButton != nullptr) {
-		selectedButton->SetValue(false);
-		selectedButton = nullptr;
-	}
-}
-
-void BrushIconBox::EnsureVisible(const BrushButton* whatBrush) {
-	int windowSizeX, windowSizeY;
-	GetVirtualSize(&windowSizeX, &windowSizeY);
-
-	int scrollUnitX;
-	int scrollUnitY;
-	GetScrollPixelsPerUnit(&scrollUnitX, &scrollUnitY);
-
-	const auto &rect = whatBrush->GetRect();
-	int y;
-	CalcUnscrolledPosition(0, rect.y, nullptr, &y);
-
-	const auto maxScrollPos = windowSizeY / scrollUnitY;
-	const auto scrollPosY = std::min(maxScrollPos, (y / scrollUnitY));
-
-	int startScrollPosY;
-	GetViewStart(nullptr, &startScrollPosY);
-
-	int clientSizeX, clientSizeY;
-	GetClientSize(&clientSizeX, &clientSizeY);
-	const auto endScrollPosY = startScrollPosY + clientSizeY / scrollUnitY;
-
-	if (scrollPosY < startScrollPosY || scrollPosY > endScrollPosY) {
-		// only scroll if the button isnt visible
-		Scroll(-1, scrollPosY);
-	}
-}
-
-void BrushIconBox::OnClickBrushButton(wxCommandEvent &event) {
-	const auto eventObject = event.GetEventObject();
-	const auto brushButton = dynamic_cast<BrushButton*>(eventObject);
-	if (brushButton) {
-		if (const auto paletteWindow = g_gui.GetParentWindowByType<PaletteWindow*>(this); paletteWindow) {
-			g_gui.ActivatePalette(paletteWindow);
+	if (whatBrush) {
+		const auto it = std::ranges::find(tileset->brushlist, whatBrush);
+		if (it != tileset->brushlist.end()) {
+			selectedIndex = static_cast<int>(std::distance(tileset->brushlist.begin(), it));
+			ScrollIntoView(selectedIndex);
 		}
-		g_gui.SelectBrush(brushButton->brush, tileset->getType());
 	}
+
+	if (selectedIndex != oldIndex) {
+		Refresh();
+	}
+	return selectedIndex >= 0;
 }
 
 // ============================================================================
@@ -789,10 +667,6 @@ Brush* BrushListBox::GetSelectedBrush() const {
 		return tileset->brushlist[0];
 	}
 	return nullptr;
-}
-
-bool BrushListBox::SelectPaginatedBrush(const Brush* whatBrush, BrushPalettePanel* brushPalettePanel) noexcept {
-	return false;
 }
 
 bool BrushListBox::SelectBrush(const Brush* whatBrush) {
@@ -829,15 +703,7 @@ void BrushListBox::OnDrawItem(wxDC &dc, const wxRect &rect, size_t index) const 
 			creatureSprite->DrawTo(&dc, SPRITE_SIZE_32x32, rect.GetX(), rect.GetY(), rect.GetWidth(), rect.GetHeight());
 		}
 	}
-	if (IsSelected(index)) {
-		if (HasFocus()) {
-			dc.SetTextForeground(wxColor(0xFF, 0xFF, 0xFF));
-		} else {
-			dc.SetTextForeground(wxColor(0x00, 0x00, 0xFF));
-		}
-	} else {
-		dc.SetTextForeground(wxColor(0x00, 0x00, 0x00));
-	}
+	dc.SetTextForeground(wxSystemSettings::GetColour(IsSelected(index) ? wxSYS_COLOUR_HIGHLIGHTTEXT : wxSYS_COLOUR_LISTBOXTEXT));
 	dc.DrawText(wxstr(tileset->brushlist[index]->getName()), rect.GetX() + 40, rect.GetY() + 6);
 }
 
