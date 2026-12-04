@@ -402,6 +402,8 @@
     <ClInclude Include="..\..\source\sprites.h" />
     <ClInclude Include="..\..\source\application.h" />
     <ClCompile Include="..\..\source\application.cpp" />
+    <ClInclude Include="..\..\source\autosave.h" />
+    <ClCompile Include="..\..\source\autosave.cpp" />
     <ClInclude Include="..\..\source\dcbutton.h" />
     <ClCompile Include="..\..\source\dcbutton.cpp" />
     <ClInclude Include="..\..\source\editor_tabs.h" />
