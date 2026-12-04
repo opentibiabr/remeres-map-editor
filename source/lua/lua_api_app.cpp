@@ -91,6 +91,8 @@ namespace LuaAPI {
 		std::unique_ptr<BatchAction> batch;
 		std::unique_ptr<Action> action;
 		std::unordered_map<uint64_t, std::unique_ptr<Tile>> originalTiles;
+		// Items, creatures and spawns handed to the script, and the tile each came from
+		std::unordered_map<const void*, Position> objectTiles;
 
 		uint64_t positionKey(const Position &pos) const {
 			return (static_cast<uint64_t>(pos.x) << 32) | (static_cast<uint64_t>(pos.y) << 16) | static_cast<uint64_t>(pos.z);
@@ -118,6 +120,7 @@ namespace LuaAPI {
 			batch.reset(editor->getActionQueue()->createBatch(ACTION_LUA_SCRIPT));
 			action.reset(editor->getActionQueue()->createAction(ACTION_LUA_SCRIPT));
 			originalTiles.clear();
+			objectTiles.clear();
 		}
 
 		void commit() {
@@ -190,6 +193,20 @@ namespace LuaAPI {
 			}
 		}
 
+		void noteObjectTile(const void* object, const Tile* tile) {
+			if (active && object && tile) {
+				objectTiles[object] = tile->getPosition();
+			}
+		}
+
+		Tile* tileOfObject(const void* object) const {
+			if (!active) {
+				return nullptr;
+			}
+			auto it = objectTiles.find(object);
+			return it != objectTiles.end() ? editor->getMap().getTile(it->second) : nullptr;
+		}
+
 		bool isActive() const {
 			return active;
 		}
@@ -203,8 +220,23 @@ namespace LuaAPI {
 			editor = nullptr;
 			batch.reset();
 			action.reset();
+			objectTiles.clear();
 		}
 	};
+
+	void noteTileObject(const void* object, const Tile* tile) {
+		LuaTransaction::getInstance().noteObjectTile(object, tile);
+	}
+
+	void markObjectForUndo(const void* object) {
+		LuaTransaction &transaction = LuaTransaction::getInstance();
+		if (transaction.isActive()) {
+			// An object the script got before the transaction began has no known tile
+			if (Tile* tile = transaction.tileOfObject(object)) {
+				transaction.markTileModified(tile);
+			}
+		}
+	}
 
 	// Global accessor for tile modification tracking (used by lua_api_tile.cpp)
 	void markTileForUndo(Tile* tile) {
