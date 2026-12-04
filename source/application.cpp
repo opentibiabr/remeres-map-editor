@@ -34,6 +34,8 @@
 #include "map.h"
 #include "complexitem.h"
 #include "creature_directories.h"
+#include "client_assets.h"
+#include "iomap_otbm.h"
 #include "monster.h"
 #include "npc.h"
 #include "lua/lua_script_manager.h"
@@ -119,10 +121,11 @@ bool Application::OnInit() {
 	g_settings.load();
 	g_gui.LoadHotkeys();
 	ClientAssets::load();
+	ParseBatchExportArguments();
 
 #ifdef _USE_PROCESS_COM
 	m_single_instance_checker = newd wxSingleInstanceChecker; // Instance checker has to stay alive throughout the applications lifetime
-	if (g_settings.getInteger(Config::ONLY_ONE_INSTANCE) && m_single_instance_checker->IsAnotherRunning()) {
+	if (m_export_directory.empty() && g_settings.getInteger(Config::ONLY_ONE_INSTANCE) && m_single_instance_checker->IsAnotherRunning()) {
 		RMEProcessClient client;
 		wxConnectionBase* connection = client.MakeConnection("localhost", "rme_host", "rme_talk");
 		if (connection) {
@@ -177,6 +180,17 @@ bool Application::OnInit() {
 
 	wxIcon icon(rme_icon);
 	g_gui.root->SetIcon(icon);
+
+	if (!m_export_directory.empty()) {
+		// No welcome, update or crash-recovery prompts: the export starts with the event loop.
+		g_gui.SetBatchMode(true);
+		if (!m_export_assets.empty()) {
+			ClientAssets::setPath(m_export_assets);
+		}
+		g_gui.root->Show();
+		m_startup = true;
+		return true;
+	}
 
 	if (g_settings.getInteger(Config::WELCOME_DIALOG) == 1 && m_file_to_open == wxEmptyString) {
 		g_gui.ShowWelcomeDialog(icon);
@@ -283,6 +297,13 @@ void Application::OnEventLoopEnter(wxEventLoopBase* loop) {
 	}
 	m_startup = false;
 
+	if (!m_export_directory.empty()) {
+		const int exitCode = RunCyclopediaBatchExport();
+		spdlog::default_logger()->flush();
+		// Leave without saving settings, recent files or the window layout of this run.
+		std::quick_exit(exitCode);
+	}
+
 	// Open a map.
 	if (m_file_to_open != wxEmptyString) {
 		g_gui.LoadMap(FileName(m_file_to_open));
@@ -327,6 +348,76 @@ void Application::ShutdownServices() {
 
 void Application::OnFatalException() {
 	////
+}
+
+void Application::ParseBatchExportArguments() {
+	for (int index = 1; index < argc; ++index) {
+		const wxString argument(argv[index]);
+		const bool hasValue = index + 1 < argc;
+		if (argument == "--export-cyclopedia" && hasValue) {
+			m_export_directory = wxString(argv[++index]);
+		} else if (argument == "--assets" && hasValue) {
+			m_export_assets = wxString(argv[++index]);
+		} else if (argument == "--import" && hasValue) {
+			m_export_imports.Add(wxString(argv[++index]));
+		} else if (!argument.StartsWith("--")) {
+			m_export_map = argument;
+		}
+	}
+}
+
+// Exit codes: 0 exported, 2 client assets, 3 main map, 4 import, 5 export.
+int Application::RunCyclopediaBatchExport() {
+	wxString error;
+	wxArrayString warnings;
+	if (m_export_map.empty() || !g_gui.loadMapWindow(error, warnings)) {
+		spdlog::error("[batch] could not load the client assets or no map was given: {}", std::string(error.ToUTF8()));
+		return 2;
+	}
+
+	std::unique_ptr<Editor> editor;
+	try {
+		editor.reset(newd Editor(g_gui.copybuffer, FileName(m_export_map)));
+	} catch (const std::runtime_error &exception) {
+		spdlog::error("[batch] {}", exception.what());
+		return 3;
+	}
+	Map &map = editor->getMap();
+	if (map.getTileCount() == 0) {
+		spdlog::error("[batch] the main map has no tiles: {}", std::string(map.getError().ToUTF8()));
+		return 3;
+	}
+	spdlog::info("[batch] loaded {} with {} tiles", std::string(m_export_map.ToUTF8()), map.getTileCount());
+
+	// Later imports replace earlier tiles, like the server loading its custom maps.
+	for (const auto &import : m_export_imports) {
+		if (!editor->importMap(FileName(import), 0, 0, 0, IMPORT_DONT, IMPORT_DONT, IMPORT_DONT)) {
+			spdlog::error("[batch] could not import {}", std::string(import.ToUTF8()));
+			return 4;
+		}
+		spdlog::info("[batch] imported {}, now {} tiles", std::string(import.ToUTF8()), map.getTileCount());
+	}
+
+	IOMapOTBM saver(map.getVersion());
+	int32_t lastDone = -1;
+	const bool exported = saver.saveCyclopediaMapData(
+		map, FileName::DirName(m_export_directory),
+		[&lastDone](const int32_t done, const std::string &message) {
+			if (done != lastDone) {
+				lastDone = done;
+				spdlog::info("[batch] export {}% {}", done, message);
+				spdlog::default_logger()->flush();
+			}
+			return true;
+		},
+		2
+	);
+	for (const auto &warning : saver.getWarnings()) {
+		spdlog::warn("[batch] {}", std::string(warning.ToUTF8()));
+	}
+	editor.release(); // the process exits next; destroying millions of tiles only costs time
+	spdlog::info("[batch] cyclopedia export {}", exported ? "completed" : "failed");
+	return exported ? 0 : 5;
 }
 
 bool Application::ParseCommandLineMap(wxString &fileName) {
