@@ -276,7 +276,10 @@ A non-build source-contract check can be run from the repository root:
 python scripts/tests/cyclopedia_floor_contract_test.py
 python scripts/tests/cyclopedia_origin_contract_test.py
 python scripts/tests/cyclopedia_navigation_contract_test.py
+python scripts/tests/cyclopedia_pack_tools_test.py
 ```
+
+`cyclopedia_pack_tools_test.py` runs the tools of section 11 on synthetic data.
 
 These check the floor range, shared planning and bounds, sparse floor jobs, paired asset scales and floor metadata, and the origin projection round trip and coordinate boundaries. The origin check interprets constrained arithmetic extracted from the source and checks serializer wiring. Neither check compiles C++, validates rendered images, or executes an export.
 
@@ -347,3 +350,23 @@ Cyclopedia quality depends on:
 4. complete, correctly scaled map asset layers so the client does not over-magnify a lower-resolution chunk.
 
 When export preserves this contract, house geometry, outside blur/context, minimap, and satellite chunks align with expected CIP behavior.
+
+## 11. Server Map Pack
+
+`tools/cyclopedia/export_map_pack.py` regenerates the minimap and satellite a client receives for a server world. It needs Python 3 with `numpy` and `Pillow`, an editor build with `--export-cyclopedia`, and the client folder (the one holding `assets/`) that players are served today.
+
+```sh
+python tools/cyclopedia/export_map_pack.py --editor <editor executable> --main-map <world/main.otbm> --appearances <appearances.dat> --published <client folder> --out <new folder>
+```
+
+Add `--dry-run` to see which maps are imported and the editor command. The tool:
+
+1. copies the published client folder and runs the batch export on the main map, importing every `.otbm` of `custom/` next to it (or of `--import-dir`) in name order, so a new map needs no change in the command;
+2. keeps the published map bounds (`--editor-bounds` keeps the computed ones) and, with `--drop-navigation`, removes the navigation extension;
+3. checks that nothing except map data differs from the published folder;
+4. validates the result against the same maps: no overlapping chunks, every referenced file present, at most 0.2% ghost or missing tiles inside the bounds, and every imported map drawn on at least 99% of its colored tiles;
+5. writes a ZIP of the client folder. It never publishes.
+
+Maps the server loads only at runtime (quests, events, world changes) are not part of the export. Ship the result as a complete asset set: merging its map data over older entries makes chunks overlap, and clients draw both.
+
+`validate_pack.py <client/assets> <appearances.dat> <main.otbm> [imported.otbm ...]` checks any existing pack the same way.
