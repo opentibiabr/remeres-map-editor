@@ -148,6 +148,8 @@ namespace LuaAPI {
 			if (!action->empty()) {
 				batch->addAndCommitAction(action.release());
 				editor->addBatch(batch.release());
+				// Refresh the Actions History and the Undo/Redo menu items
+				editor->updateActions();
 				g_gui.RefreshView();
 			}
 
