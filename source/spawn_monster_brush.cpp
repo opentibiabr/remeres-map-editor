@@ -61,46 +61,56 @@ void SpawnMonsterBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
 	ASSERT(tile);
 	ASSERT(parameter); // Should contain an int which is the size of the newd monster spawn
 
-	if (!tile->ground) {
+	drawSpawn(map, tile, *(int*)parameter, [map](const Position &position) {
+		return map->getTile(position);
+	});
+}
+
+void SpawnMonsterBrush::drawSpawn(BaseMap* map, Tile* tile, int size, const std::function<Tile*(const Position &)> &getTile) {
+	ASSERT(tile);
+
+	if (!tile->ground || tile->spawnMonster) {
 		return;
 	}
 
-	auto size = std::max(1, *(int*)parameter);
-	auto side = size * 2 + 1;
+	size = std::max(1, size);
+	const auto side = size * 2 + 1;
 	uint16_t spawnTime = g_settings.getInteger(Config::DEFAULT_SPAWN_MONSTER_TIME);
 	int density = g_settings.getInteger(Config::SPAWN_MONSTER_DENSITY);
-	if (tile && tile->spawnMonster == nullptr) {
-		tile->spawnMonster = newd SpawnMonster(size);
-		auto toSpawn = (int)std::ceil((side * side) * (density / 100.0));
-		std::set<Position> positions;
-		for (int i = 0; i < side; i++) {
-			for (int j = 0; j < side; j++) {
-				positions.insert(Position(tile->getPosition().x - size + i, tile->getPosition().y - size + j, tile->getPosition().z));
+
+	tile->spawnMonster = newd SpawnMonster(size);
+	if (monsters.empty()) {
+		return;
+	}
+
+	const Position &center = tile->getPosition();
+	std::vector<Position> positions;
+	positions.reserve(side * side);
+	for (int i = 0; i < side; i++) {
+		for (int j = 0; j < side; j++) {
+			positions.emplace_back(center.x - size + i, center.y - size + j, center.z);
+		}
+	}
+
+	auto toSpawn = (int)std::ceil((side * side) * (density / 100.0));
+	for (int i = 0; i < toSpawn && !positions.empty(); ++i) {
+		Tile* tileSpawn = nullptr;
+		while (!tileSpawn && !positions.empty()) {
+			const auto index = static_cast<size_t>(uniform_random(static_cast<int32_t>(positions.size()) - 1));
+			const Position position = positions[index];
+			positions[index] = positions.back();
+			positions.pop_back();
+
+			if (position == center) {
+				tileSpawn = tile;
+			} else if (const Tile* mapTile = map->getTile(position); mapTile && mapTile->ground) {
+				tileSpawn = getTile(position);
 			}
 		}
 
-		if (monsters.empty()) {
-			return;
-		}
-
-		for (int i = 0; i < toSpawn; ++i) {
-			Tile* tileSpawn = nullptr;
-
-			auto iter = positions.begin();
-			while (!positions.empty() && (!tileSpawn || !tileSpawn->ground)) {
-				std::advance(iter, rand() % positions.size());
-				tileSpawn = map->getTile(*iter);
-				if (tileSpawn) {
-					tileSpawn = tileSpawn->getPosition() == tile->getPosition() ? tile : tileSpawn;
-				}
-				positions.erase(iter);
-				iter = positions.begin();
-			}
-
-			if (tileSpawn) {
-				auto monsterBrush = monsters[rand() % monsters.size()];
-				monsterBrush->drawMonster(map, tileSpawn, &spawnTime);
-			}
+		if (tileSpawn) {
+			auto monsterBrush = monsters[uniform_random(static_cast<int32_t>(monsters.size()) - 1)];
+			monsterBrush->drawMonster(map, tileSpawn, &spawnTime);
 		}
 	}
 }
