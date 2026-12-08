@@ -215,6 +215,14 @@ namespace LuaAPI {
 		}
 	}
 
+	void markObjectForUndo(const void* /*object*/) {
+		// Changes to items, creatures and spawns cannot be undone (not even inside
+		// app.transaction, which only snapshots tiles), but the map has unsaved changes
+		if (Editor* editor = g_gui.GetCurrentEditor()) {
+			editor->getMap().markChanged();
+		}
+	}
+
 	// ============================================================================
 	// Helper Functions
 	// ============================================================================

@@ -550,14 +550,19 @@ void EditHouseDialog::OnClickOK(wxCommandEvent &WXUNUSED(event)) {
 			}
 		}
 
-		// Transfer to house
-		what_house->name = nstr(house_name);
-		what_house->rent = new_house_rent;
-		what_house->clientid = new_house_clientid;
-		what_house->beds = new_house_beds;
-		what_house->guildhall = guildhall_field->GetValue();
+		// Transfer to house; 1 tells the caller that something changed
+		const std::string new_house_name = nstr(house_name);
+		const bool new_house_guildhall = guildhall_field->GetValue();
+		const bool changed = what_house->name != new_house_name || what_house->rent != new_house_rent || what_house->clientid != new_house_clientid || what_house->beds != new_house_beds || what_house->guildhall != new_house_guildhall;
+		if (changed) {
+			what_house->name = new_house_name;
+			what_house->rent = new_house_rent;
+			what_house->clientid = new_house_clientid;
+			what_house->beds = new_house_beds;
+			what_house->guildhall = new_house_guildhall;
+		}
 
-		EndModal(1);
+		EndModal(changed ? 1 : 0);
 	}
 }
 
