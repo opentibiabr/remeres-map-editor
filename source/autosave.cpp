@@ -277,7 +277,9 @@ namespace {
 			sizer->Add(buttons, 0, wxALIGN_RIGHT | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
 
 			for (const int id : { ID_RECOVERY_RECOVER, ID_RECOVERY_OPEN_SAVED, ID_RECOVERY_DISCARD }) {
-				Bind(wxEVT_BUTTON, [this, id](wxCommandEvent &) { EndModal(id); }, id);
+				Bind(
+					wxEVT_BUTTON, [this, id](wxCommandEvent &) { EndModal(id); }, id
+				);
 			}
 
 			recover->SetDefault();
