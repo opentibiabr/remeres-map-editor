@@ -1576,25 +1576,22 @@ void Editor::drawInternal(Position offset, bool alt, bool dodraw) {
 		if (dodraw && brush->isSpawnMonster()) {
 			// The spawn scatters monsters on the tiles around it: draw them on copies so they
 			// are part of the same undo step as the spawn.
-			std::map<Position, Tile*> copies;
+			std::map<Position, std::unique_ptr<Tile>> copies;
 			brush->asSpawnMonster()->drawSpawn(&map, new_tile, param, [&](const Position &position) -> Tile* {
 				auto &copy = copies[position];
 				if (!copy) {
-					if (Tile* mapTile = map.getTile(position)) {
-						copy = mapTile->deepCopy(map);
+					if (const Tile* mapTile = map.getTile(position)) {
+						copy.reset(mapTile->deepCopy(map));
 					}
 				}
-				return copy;
+				return copy.get();
 			});
-			for (const auto &[position, copy] : copies) {
-				if (!copy) {
-					continue;
-				}
+			// Copies that got a monster go to the action, which owns them from then on;
+			// the rest are freed here
+			for (auto &[position, copy] : copies) {
 				const Tile* mapTile = map.getTile(position);
-				if (mapTile && copy->monsters.size() != mapTile->monsters.size()) {
-					action->addChange(newd Change(copy));
-				} else {
-					delete copy;
+				if (copy && mapTile && copy->monsters.size() != mapTile->monsters.size()) {
+					action->addChange(newd Change(copy.release()));
 				}
 			}
 		} else if (dodraw) {
