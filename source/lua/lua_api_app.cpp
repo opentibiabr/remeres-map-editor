@@ -132,16 +132,16 @@ namespace LuaAPI {
 			for (auto &[key, originalTile] : originalTiles) {
 				Position pos = originalTile->getPosition();
 
-				Tile* modifiedTile = editor->getMap().getTile(pos);
-				if (modifiedTile) {
-					Tile* modifiedCopy = modifiedTile->deepCopy(editor->getMap());
+				if (editor->getMap().getTile(pos)) {
+					// Put the snapshot back and hand the live tile to the change, which swaps it in
+					// again on commit. The script may still hold items, creatures or spawns of that
+					// tile, so it is moved, never copied and deleted.
+					Tile* modifiedTile = editor->getMap().swapTile(pos, originalTile.release());
 
-					std::unique_ptr<Tile> swappedOut(editor->getMap().swapTile(pos, originalTile.release()));
-
-					updateTileMetadata(editor, swappedOut.get(), false);
+					updateTileMetadata(editor, modifiedTile, false);
 					updateTileMetadata(editor, editor->getMap().getTile(pos), true);
 
-					action->addChange(new Change(modifiedCopy));
+					action->addChange(new Change(modifiedTile));
 				}
 			}
 
