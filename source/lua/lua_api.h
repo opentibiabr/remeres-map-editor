@@ -41,6 +41,14 @@ namespace LuaAPI {
 	// Called by tile modification functions to track changes
 	void markTileForUndo(Tile* tile);
 
+	// Called when a tile's item, creature or spawn is handed to a script, so
+	// that a later change to that object can find its tile.
+	void noteTileObject(const void* object, const Tile* tile);
+
+	// Called by item, creature and spawn setters before they change the object.
+	// Inside app.transaction, the object's tile joins the undo step.
+	void markObjectForUndo(const void* object);
+
 	void registerColor(sol::state &lua);
 	void registerCreature(sol::state &lua);
 	void registerBrush(sol::state &lua);
