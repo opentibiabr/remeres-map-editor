@@ -72,9 +72,8 @@ void MonsterBrush::undraw(BaseMap* map, Tile* tile) {
 	// It does nothing
 }
 
-void MonsterBrush::drawMonster(BaseMap* map, Tile* tile, void* parameter) {
+void MonsterBrush::drawMonster(BaseMap* map, Tile* tile, int spawnTime) {
 	ASSERT(tile);
-	ASSERT(parameter);
 	if (tile && canDraw(map, tile->getPosition())) {
 		if (monster_type) {
 			const auto it = std::ranges::find_if(tile->monsters, [&](const auto monster) {
@@ -83,7 +82,7 @@ void MonsterBrush::drawMonster(BaseMap* map, Tile* tile, void* parameter) {
 			if (it == tile->monsters.end()) {
 				const auto monster = newd Monster(monster_type);
 				monster->setWeight(g_settings.getInteger(Config::MONSTER_DEFAULT_WEIGHT));
-				monster->setSpawnMonsterTime(*(uint16_t*)parameter);
+				monster->setSpawnMonsterTime(spawnTime);
 				tile->monsters.emplace_back(monster);
 			}
 		}
@@ -99,7 +98,8 @@ void MonsterBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
 				// manually place spawnMonster on location
 				tile->spawnMonster = newd SpawnMonster(1);
 			}
-			drawMonster(map, tile, parameter);
+			// The parameter is the spawn time from GUI::GetSpawnMonsterTime()
+			drawMonster(map, tile, *static_cast<const int*>(parameter));
 		}
 	}
 }
