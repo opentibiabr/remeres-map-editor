@@ -196,6 +196,7 @@ target_sources(
           add_tileset_window.cpp
           application.cpp
           artprovider.cpp
+          autosave.cpp
           basemap.cpp
           bitmap_to_map_window.cpp
           bitmap_to_map_converter.cpp

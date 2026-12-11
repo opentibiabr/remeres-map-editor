@@ -393,6 +393,7 @@ void Editor::saveMap(FileName filename, bool showdialog) {
 
 		// If failure, don't run the rest of the function
 		if (!success) {
+			autosave.saveFailed = true;
 			return;
 		}
 	}
@@ -460,6 +461,21 @@ void Editor::saveMap(FileName filename, bool showdialog) {
 	deleteOldBackups(map_path + "backups/");
 
 	clearChanges();
+	g_autosave.OnMapSaved(*this);
+}
+
+void Editor::adoptRecoveredMap(const wxString &originalPath, const wxString &mapName) {
+	if (originalPath.empty()) {
+		map.filename.clear();
+		map.name = nstr(mapName);
+		map.unnamed = true;
+	} else {
+		const wxFileName file(originalPath);
+		map.filename = nstr(file.GetFullPath());
+		map.name = nstr(file.GetFullName());
+		map.unnamed = false;
+	}
+	map.doChange();
 }
 
 bool Editor::importMiniMap(FileName filename, int import, int import_x_offset, int import_y_offset, int import_z_offset) {
