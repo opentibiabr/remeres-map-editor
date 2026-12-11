@@ -41,6 +41,10 @@ namespace LuaAPI {
 	// Called by tile modification functions to track changes
 	void markTileForUndo(Tile* tile);
 
+	// Called by item, creature and spawn setters before they change the object.
+	// Marks the map as changed.
+	void markObjectForUndo(const void* object);
+
 	void registerColor(sol::state &lua);
 	void registerCreature(sol::state &lua);
 	void registerBrush(sol::state &lua);
