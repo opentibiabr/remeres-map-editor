@@ -84,6 +84,7 @@ const wxBitmap &HistoryListBox::getIconBitmap(ActionIdentifier identifier) const
 			return select_bitmap;
 		case ACTION_UNSELECT:
 			return unselect_bitmap;
+		case ACTION_REMOVE_REDUNDANT_ITEMS:
 		case ACTION_DELETE_TILES:
 			return delete_bitmap;
 		case ACTION_CUT_TILES:
