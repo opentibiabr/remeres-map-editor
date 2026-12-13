@@ -6760,6 +6760,12 @@ bool IOMapOTBM::serializeCyclopediaMapData(Map &map, std::string &buffer, std::v
 		if (!getCyclopediaAssetOrigin(pendingAsset.area, originX, originY)) {
 			return false;
 		}
+		// CipSoft stores MINIMAP chunks of the surface floors at their world position. SATELLITE, underground
+		// MINIMAP and navigation keep the ground-floor projection.
+		if (pendingAsset.config.minimap && !pendingAsset.config.navigation && pendingAsset.area.floor <= rme::MapGroundLayer) {
+			originX = static_cast<uint32_t>(pendingAsset.area.startX);
+			originY = static_cast<uint32_t>(pendingAsset.area.startY);
+		}
 		CyclopediaEncodedAsset encodedAsset;
 		try {
 			encodedAsset = pendingAsset.encodedAsset.get();

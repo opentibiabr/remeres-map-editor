@@ -121,6 +121,14 @@ class CyclopediaOriginContractTest(unittest.TestCase):
         self.assertIn("pendingAsset.config.minimap ? MapAssets_AssetsType_MINIMAP : MapAssets_AssetsType_SATELLITE", self.export)
         self.assertIn("pendingAsset.area.startX, pendingAsset.area.startY, pendingAsset.area.floor, encodedAsset.hashHex", self.export)
 
+    def test_surface_minimap_keeps_world_origin(self):
+        flush = self.export.split("getCyclopediaAssetOrigin(pendingAsset.area, originX, originY)", 1)[1]
+        flush = flush.split("topLeft->set_posx(originX);", 1)[0]
+        self.assertIn("pendingAsset.config.minimap && !pendingAsset.config.navigation && "
+                      "pendingAsset.area.floor <= rme::MapGroundLayer", flush)
+        self.assertIn("originX = static_cast<uint32_t>(pendingAsset.area.startX);", flush)
+        self.assertIn("originY = static_cast<uint32_t>(pendingAsset.area.startY);", flush)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
