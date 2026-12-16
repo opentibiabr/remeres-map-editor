@@ -66,6 +66,10 @@ int random(int low, int high);
 std::wstring string2wstring(const std::string &utf8string);
 std::string wstring2string(const std::wstring &widestring);
 
+// Loads an XML file whose path can hold any character. pugixml passes a narrow path to fopen, which
+// Windows reads in the ANSI code page, so a folder such as "mapas é" or "Карта" would not be found.
+pugi::xml_parse_result loadXmlFile(pugi::xml_document &doc, const wxString &path);
+
 // Gets position values from ClipBoard
 bool clipboardPositionToFields(NumberTextCtrl* xField, NumberTextCtrl* yField, NumberTextCtrl* zField);
 bool posFromClipboard(int &x, int &y, int &z);

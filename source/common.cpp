@@ -180,6 +180,14 @@ std::string wstring2string(const std::wstring &widestring) {
 	return std::string((const char*)s.mb_str(wxConvUTF8));
 }
 
+pugi::xml_parse_result loadXmlFile(pugi::xml_document &doc, const wxString &path) {
+#ifdef _WIN32
+	return doc.load_file(path.wc_str());
+#else
+	return doc.load_file(path.utf8_str().data());
+#endif
+}
+
 bool posFromClipboard(int &x, int &y, int &z) {
 	bool done = false;
 

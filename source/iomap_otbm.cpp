@@ -5365,7 +5365,7 @@ bool IOMapOTBM::loadSpawnsMonster(Map &map, const FileName &dir) {
 	}
 
 	pugi::xml_document doc;
-	pugi::xml_parse_result result = doc.load_file(fn.c_str());
+	pugi::xml_parse_result result = loadXmlFile(doc, filename.GetFullPath());
 	if (!result) {
 		return false;
 	}
@@ -5533,7 +5533,7 @@ bool IOMapOTBM::loadHouses(Map &map, const FileName &dir) {
 	}
 
 	pugi::xml_document doc;
-	pugi::xml_parse_result result = doc.load_file(fn.c_str());
+	pugi::xml_parse_result result = loadXmlFile(doc, filename.GetFullPath());
 	if (!result) {
 		return false;
 	}
@@ -5619,7 +5619,7 @@ bool IOMapOTBM::loadZones(Map &map, const FileName &dir) {
 	}
 
 	pugi::xml_document doc;
-	pugi::xml_parse_result result = doc.load_file(fn.c_str());
+	pugi::xml_parse_result result = loadXmlFile(doc, filename.GetFullPath());
 	if (!result) {
 		return false;
 	}
@@ -5656,7 +5656,7 @@ bool IOMapOTBM::loadSpawnsNpc(Map &map, const FileName &dir) {
 	}
 
 	pugi::xml_document doc;
-	pugi::xml_parse_result result = doc.load_file(fn.c_str());
+	pugi::xml_parse_result result = loadXmlFile(doc, filename.GetFullPath());
 	if (!result) {
 		return false;
 	}
