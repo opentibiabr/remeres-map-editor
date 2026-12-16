@@ -167,6 +167,7 @@ protected:
 	bool loadZones(Map &map, const FileName &dir);
 	bool loadZones(Map &map, pugi::xml_document &doc);
 	void rememberUnloadedFile(Map &map, const FileName &filename, const pugi::xml_parse_result &result);
+	bool isUnloadedFile(const Map &map, const wxString &filepath) const;
 	bool keepUnloadedFile(const Map &map, const wxString &filepath);
 
 	virtual bool saveMap(Map &map, NodeFileWriteHandle &handle);

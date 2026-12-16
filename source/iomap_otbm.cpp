@@ -4976,22 +4976,29 @@ bool IOMapOTBM::loadMap(Map &map, const FileName &filename) {
 		return false;
 	}
 
-	// Read auxilliary files
+	// Read auxilliary files. One that exists but could not be read keeps its name, so that saving the
+	// map leaves that file alone instead of pointing the map at a new, empty file with the default name.
+	const wxString mapFolder = filename.GetPath(wxPATH_GET_SEPARATOR | wxPATH_GET_VOLUME);
+	const auto useDefaultName = [&](std::string &name, const char* suffix) {
+		if (!isUnloadedFile(map, mapFolder + wxstr(name))) {
+			name = nstr(filename.GetName()) + suffix;
+		}
+	};
 	if (!loadHouses(map, filename)) {
 		warning("Failed to load houses.");
-		map.housefile = nstr(filename.GetName()) + "-house.xml";
+		useDefaultName(map.housefile, "-house.xml");
 	}
 	if (!loadZones(map, filename)) {
 		warning("Failed to load zones.");
-		map.zonefile = nstr(filename.GetName()) + "-zones.xml";
+		useDefaultName(map.zonefile, "-zones.xml");
 	}
 	if (!loadSpawnsMonster(map, filename)) {
 		warning("Failed to load monsters spawns.");
-		map.spawnmonsterfile = nstr(filename.GetName()) + "-monster.xml";
+		useDefaultName(map.spawnmonsterfile, "-monster.xml");
 	}
 	if (!loadSpawnsNpc(map, filename)) {
 		warning("Failed to load npcs spawns.");
-		map.spawnnpcfile = nstr(filename.GetName()) + "-npc.xml";
+		useDefaultName(map.spawnnpcfile, "-npc.xml");
 	}
 	return true;
 }
@@ -5364,9 +5371,13 @@ void IOMapOTBM::rememberUnloadedFile(Map &map, const FileName &filename, const p
 	warnings.push_back(filename.GetFullName() + " could not be read. Saving this map keeps the file as it is.");
 }
 
-bool IOMapOTBM::keepUnloadedFile(const Map &map, const wxString &filepath) {
+bool IOMapOTBM::isUnloadedFile(const Map &map, const wxString &filepath) const {
 	const FileName target(filepath);
-	if (std::ranges::none_of(map.unloadedFiles, [&target](const FileName &file) { return file.SameAs(target); })) {
+	return std::ranges::any_of(map.unloadedFiles, [&target](const FileName &file) { return file.SameAs(target); });
+}
+
+bool IOMapOTBM::keepUnloadedFile(const Map &map, const wxString &filepath) {
+	if (!isUnloadedFile(map, filepath)) {
 		return false;
 	}
 
@@ -5374,7 +5385,7 @@ bool IOMapOTBM::keepUnloadedFile(const Map &map, const wxString &filepath) {
 	if (const wxString backupPath = filepath + "~"; !wxFileExists(filepath) && wxFileExists(backupPath)) {
 		wxRenameFile(backupPath, filepath, false);
 	}
-	warnings.push_back(target.GetFullName() + " was not saved: it could not be read when the map was opened, so the file was kept as it is.");
+	warnings.push_back(FileName(filepath).GetFullName() + " was not saved: it could not be read when the map was opened, so the file was kept as it is.");
 	return true;
 }
 
