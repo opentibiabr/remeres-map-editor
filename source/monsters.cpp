@@ -185,7 +185,7 @@ bool MonsterDatabase::hasMissing() const {
 
 bool MonsterDatabase::importXMLFromOT(const FileName &filename, wxString &error, wxArrayString &warnings) {
 	pugi::xml_document doc;
-	pugi::xml_parse_result result = doc.load_file(filename.GetFullPath().mb_str());
+	pugi::xml_parse_result result = loadXmlFile(doc, filename.GetFullPath());
 	if (!result) {
 		error = "Couldn't open file \"" + filename.GetFullName() + "\", invalid format?";
 		return false;
@@ -207,7 +207,7 @@ bool MonsterDatabase::importXMLFromOT(const FileName &filename, wxString &error,
 			monsterFile.SetFullName(wxString(attribute.as_string(), wxConvUTF8));
 
 			pugi::xml_document monsterDoc;
-			pugi::xml_parse_result monsterResult = monsterDoc.load_file(monsterFile.GetFullPath().mb_str());
+			pugi::xml_parse_result monsterResult = loadXmlFile(monsterDoc, monsterFile.GetFullPath());
 			if (!monsterResult) {
 				continue;
 			}
@@ -287,7 +287,7 @@ bool MonsterDatabase::saveToXML(const FileName &filename) {
 			monsterNode.append_attribute("lookfeet") = outfit.lookFeet;
 		}
 	}
-	return doc.save_file(filename.GetFullPath().mb_str(), "\t", pugi::format_default, pugi::encoding_utf8);
+	return saveXmlFile(doc, filename.GetFullPath());
 }
 
 wxArrayString MonsterDatabase::getMissingMonsterNames() const {
@@ -402,7 +402,7 @@ bool MonsterDatabase::loadFromXmlDir(const wxString &directory, wxArrayString &w
 
 		// monsters.xml only lists the same files that are read here
 		pugi::xml_document doc;
-		if (!doc.load_file(filePath.mb_str()) || !doc.child("monster")) {
+		if (!loadXmlFile(doc, filePath) || !doc.child("monster")) {
 			continue;
 		}
 

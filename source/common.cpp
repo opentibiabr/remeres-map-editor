@@ -188,6 +188,14 @@ pugi::xml_parse_result loadXmlFile(pugi::xml_document &doc, const wxString &path
 #endif
 }
 
+bool saveXmlFile(const pugi::xml_document &doc, const wxString &path) {
+#ifdef _WIN32
+	return doc.save_file(path.wc_str(), "\t", pugi::format_default, pugi::encoding_utf8);
+#else
+	return doc.save_file(path.utf8_str().data(), "\t", pugi::format_default, pugi::encoding_utf8);
+#endif
+}
+
 bool posFromClipboard(int &x, int &y, int &z) {
 	bool done = false;
 
