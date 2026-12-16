@@ -82,7 +82,8 @@ namespace {
 		wxString text;
 		const size_t count = output.GetCount();
 		for (size_t i = count > MAX_LINES_IN_DIALOG ? count - MAX_LINES_IN_DIALOG : 0; i < count; ++i) {
-			text << "\n" << output[i];
+			text << "\n"
+				 << output[i];
 		}
 		return text;
 	}
@@ -96,7 +97,8 @@ bool MapCommands::beforeOpen(const wxFileName &map) {
 	}
 
 	wxString text;
-	text << "The command that runs before a map is opened failed (code " << code << ").\n" << lastLines(output) << "\n\nOpen the map as it is?";
+	text << "The command that runs before a map is opened failed (code " << code << ").\n"
+		 << lastLines(output) << "\n\nOpen the map as it is?";
 	return g_gui.PopupDialog("Command failed", text, wxYES_NO | wxNO_DEFAULT | wxICON_WARNING) == wxID_YES;
 }
 
@@ -118,7 +120,8 @@ void MapCommands::afterSave(const wxFileName &map) {
 
 	if (code != 0) {
 		wxString text;
-		text << "The map was saved, but the command that runs after a save failed (code " << code << ").\n" << lastLines(output);
+		text << "The map was saved, but the command that runs after a save failed (code " << code << ").\n"
+			 << lastLines(output);
 		g_gui.PopupDialog("Command failed", text, wxOK | wxICON_WARNING);
 	}
 }
