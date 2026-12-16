@@ -41,6 +41,7 @@
 #include "welcome_dialog.h"
 #include "spawn_npc_brush.h"
 #include "actions_history_window.h"
+#include "map_commands.h"
 #include "lua/lua_scripts_window.h"
 #include "sprite_appearances.h"
 #include "preferences.h"
@@ -73,6 +74,7 @@ GUI::GUI() :
 	minimap(nullptr),
 	gem(nullptr),
 	search_result_window(nullptr),
+	command_output_window(nullptr),
 	actions_history_window(nullptr),
 	script_manager_window(nullptr),
 	secondary_map(nullptr),
@@ -425,7 +427,7 @@ void GUI::SaveCurrentMap(FileName filename, bool showdialog) {
 	if (mapTab) {
 		Editor* editor = mapTab->GetEditor();
 		if (editor) {
-			editor->saveMap(filename, showdialog);
+			const bool saved = editor->saveMap(filename, showdialog);
 
 			const std::string &filename = editor->getMap().getFilename();
 			const Position &position = mapTab->GetScreenCenterPosition();
@@ -433,6 +435,10 @@ void GUI::SaveCurrentMap(FileName filename, bool showdialog) {
 			stream << position;
 			g_settings.setString(Config::RECENT_EDITED_MAP_PATH, filename);
 			g_settings.setString(Config::RECENT_EDITED_MAP_POSITION, stream.str());
+
+			if (saved) {
+				MapCommands::afterSave(FileName(wxstr(filename)));
+			}
 		}
 	}
 
@@ -551,6 +557,10 @@ bool GUI::LoadMap(const FileName &fileName) {
 	rme::bindPooledObjectOwnerThread();
 
 	FinishWelcomeDialog();
+
+	if (!MapCommands::beforeOpen(fileName)) {
+		return false;
+	}
 
 	if (GetCurrentEditor() && !GetCurrentMap().hasChanged() && !GetCurrentMap().hasFile()) {
 		g_gui.CloseCurrentEditor();
@@ -899,6 +909,17 @@ SearchResultWindow* GUI::ShowSearchWindow() {
 	}
 	aui_manager->Update();
 	return search_result_window;
+}
+
+SearchResultWindow* GUI::ShowCommandOutputWindow() {
+	if (!command_output_window) {
+		command_output_window = newd SearchResultWindow(root);
+		aui_manager->AddPane(command_output_window, wxAuiPaneInfo().Caption("Command Output").Bottom().BestSize(600, 200));
+	} else {
+		aui_manager->GetPane(command_output_window).Show();
+	}
+	aui_manager->Update();
+	return command_output_window;
 }
 
 ActionsHistoryWindow* GUI::ShowActionsWindow() {

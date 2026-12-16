@@ -237,7 +237,7 @@ void Editor::clearChanges() {
 	map.clearChanges();
 }
 
-void Editor::saveMap(FileName filename, bool showdialog) {
+bool Editor::saveMap(FileName filename, bool showdialog) {
 	std::string savefile = filename.GetFullPath().mb_str(wxConvUTF8).data();
 	bool save_as = false;
 	bool save_otgz = false;
@@ -393,7 +393,7 @@ void Editor::saveMap(FileName filename, bool showdialog) {
 
 		// If failure, don't run the rest of the function
 		if (!success) {
-			return;
+			return false;
 		}
 	}
 
@@ -460,6 +460,7 @@ void Editor::saveMap(FileName filename, bool showdialog) {
 	deleteOldBackups(map_path + "backups/");
 
 	clearChanges();
+	return true;
 }
 
 bool Editor::importMiniMap(FileName filename, int import, int import_x_offset, int import_y_offset, int import_z_offset) {

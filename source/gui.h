@@ -251,6 +251,7 @@ public:
 	// Search Results
 	SearchResultWindow* ShowSearchWindow();
 	void HideSearchWindow();
+	SearchResultWindow* ShowCommandOutputWindow();
 
 	ActionsHistoryWindow* ShowActionsWindow();
 	void HideActionsWindow();
@@ -439,6 +440,7 @@ public:
 	MinimapWindow* minimap;
 	DCButton* gem; // The small gem in the lower-right corner
 	SearchResultWindow* search_result_window;
+	SearchResultWindow* command_output_window;
 	ActionsHistoryWindow* actions_history_window;
 	LuaScriptsWindow* script_manager_window;
 	GraphicManager gfx;

@@ -75,7 +75,7 @@ public: // Functions
 	void clearChanges();
 
 	// Map handling
-	void saveMap(FileName filename, bool showdialog); // "" means default filename
+	bool saveMap(FileName filename, bool showdialog); // "" means default filename; false when nothing was written
 
 	Map &getMap() noexcept {
 		return map;
