@@ -346,6 +346,7 @@ void Editor::saveMap(FileName filename, bool showdialog) {
 
 		if (showdialog) {
 			g_gui.DestroyLoadBar();
+			g_gui.ListDialog("Warnings", mapsaver.getWarnings());
 		}
 
 		// Check for errors...

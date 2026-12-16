@@ -175,6 +175,10 @@ protected:
 	std::string housefile; // The housefile
 	std::string zonefile; // The zonefile
 
+	// Auxiliary files that exist but could not be read when the map was opened. The editor does not
+	// know what they hold, so saving the map keeps them as they are instead of writing them empty.
+	std::vector<FileName> unloadedFiles;
+
 public:
 	Towns towns;
 	Houses houses;
