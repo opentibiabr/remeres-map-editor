@@ -723,7 +723,15 @@ void MainFrame::PrepareDC(wxDC &dc) {
 #ifdef RME_CMAKE_BUILD
 // CMake builds use the console subsystem, so provide main without letting
 // wxIMPLEMENT_APP generate a second wx entrypoint.
+	#ifdef _MSC_VER
+// wmain gets the command line as wide text. A narrow argv holds it in the ANSI code page,
+// which loses characters such as "ł" or "Д" from the path of the map to open.
+int wmain(int argc, wchar_t** argv) {
+	return wxEntry(argc, argv);
+}
+	#else
 int main(int argc, char** argv) {
 	return wxEntry(argc, argv);
 }
+	#endif
 #endif
