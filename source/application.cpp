@@ -132,6 +132,7 @@ bool Application::OnInit() {
 	if (!ParseCommandLineExport()) {
 		return false;
 	}
+	g_gui.SetHeadless(m_cli_export);
 
 	// Load some internal stuff
 	g_settings.load();
@@ -237,9 +238,10 @@ bool Application::OnInit() {
 	}
 #endif
 
+	// A headless export must not consume the crash-recovery marker of an editor that is saving
 	FileName save_failed_file = GUI::GetLocalDataDirectory();
 	save_failed_file.SetName(".saving.txt");
-	if (save_failed_file.FileExists()) {
+	if (!m_cli_export && save_failed_file.FileExists()) {
 		std::ifstream f(nstr(save_failed_file.GetFullPath()).c_str(), std::ios::in);
 
 		std::string backup_otbm, backup_house, backup_spawn, backup_spawn_npc;
@@ -362,21 +364,31 @@ int Application::OnRun() {
 }
 
 bool Application::ParseCommandLineExport() {
+	const auto usage = [] {
+		spdlog::error("Usage: --export-static-houses <output dir> [--houses \"Name A,Name B\"] <map.otbm>");
+		return false;
+	};
+
 	bool requested = false;
+	bool housesGiven = false;
+	bool missingValue = false;
+	wxString unknownOption;
 	wxString map;
 	for (int i = 1; i < argc; ++i) {
 		const wxString arg = argv[i];
-		if (arg == "--export-static-houses") {
-			requested = true;
-			if (i + 1 < argc) {
-				m_cli_export_dir = argv[++i];
-			}
-		} else if (arg == "--houses") {
+		if (arg == "--export-static-houses" || arg == "--houses") {
 			requested = true;
 			if (i + 1 >= argc) {
+				missingValue = true;
 				continue;
 			}
-			wxStringTokenizer tokenizer(argv[++i], ",;", wxTOKEN_STRTOK);
+			const wxString value = argv[++i];
+			if (arg == "--export-static-houses") {
+				m_cli_export_dir = value;
+				continue;
+			}
+			housesGiven = true;
+			wxStringTokenizer tokenizer(value, ",;", wxTOKEN_STRTOK);
 			while (tokenizer.HasMoreTokens()) {
 				wxString name = tokenizer.GetNextToken();
 				name.Trim(true);
@@ -385,7 +397,9 @@ bool Application::ParseCommandLineExport() {
 					m_cli_export_houses.emplace_back(nstr(name));
 				}
 			}
-		} else if (!arg.StartsWith("--")) {
+		} else if (arg.StartsWith("--")) {
+			unknownOption = arg;
+		} else {
 			map = arg;
 		}
 	}
@@ -394,9 +408,17 @@ bool Application::ParseCommandLineExport() {
 		return true;
 	}
 
-	if (map.empty() || m_cli_export_dir.empty()) {
-		spdlog::error("Usage: --export-static-houses <output dir> [--houses \"Name A,Name B\"] <map.otbm>");
-		return false;
+	if (!unknownOption.empty()) {
+		spdlog::error("Unknown option: {}", nstr(unknownOption));
+		return usage();
+	}
+	if (missingValue || map.empty() || m_cli_export_dir.empty()) {
+		return usage();
+	}
+	// An empty --houses would otherwise export every house
+	if (housesGiven && m_cli_export_houses.empty()) {
+		spdlog::error("--houses has no house name");
+		return usage();
 	}
 
 	m_cli_export = true;
@@ -406,7 +428,7 @@ bool Application::ParseCommandLineExport() {
 
 void Application::RunCommandLineExport() {
 	m_cli_exit_code = 1;
-	if (!g_gui.LoadMap(FileName(m_file_to_open)) || !g_gui.IsEditorOpen()) {
+	if (!g_gui.LoadMap(FileName(m_file_to_open)) || !g_gui.IsEditorOpen() || !g_gui.GetCurrentEditor()->isMapOpened()) {
 		spdlog::error("Static house export: could not open {}", nstr(m_file_to_open));
 	} else {
 		FileName directory;

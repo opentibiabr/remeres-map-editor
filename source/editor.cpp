@@ -99,7 +99,8 @@ Editor::Editor(CopyBuffer &copybuffer, const FileName &fn) :
 		throw std::runtime_error("Could not open file \"" + nstr(fn.GetFullPath()) + "\".\nThis is not a valid OTBM file or it does not exist.");
 	}
 
-	if (ver.otbm != g_gui.getLoadedMapVersion().otbm) {
+	// Only a map that is already open is closed by loading another version, so ask only then
+	if (ver.otbm != g_gui.getLoadedMapVersion().otbm && g_gui.IsEditorOpen()) {
 		auto result = g_gui.PopupDialog("Map error", "The loaded map appears to be a OTBM format that is not supported by the editor. Do you still want to attempt to load the map? Caution: this will close your current map!", wxYES | wxNO);
 		if (result == wxID_YES) {
 			if (!g_gui.CloseAllEditors()) {
@@ -122,7 +123,7 @@ Editor::Editor(CopyBuffer &copybuffer, const FileName &fn) :
 	if (!success) {
 		g_gui.PopupDialog("Error", error, wxOK);
 		auto clientDirectory = ClientAssets::getPath().ToStdString() + "/";
-		if (!wxDirExists(wxString(clientDirectory))) {
+		if (!g_gui.IsHeadless() && !wxDirExists(wxString(clientDirectory))) {
 			PreferencesWindow dialog(nullptr);
 			dialog.getBookCtrl().SetSelection(4);
 			dialog.ShowModal();
@@ -136,6 +137,7 @@ Editor::Editor(CopyBuffer &copybuffer, const FileName &fn) :
 		ScopedLoadingBar LoadingBar("Loading OTBM map...");
 		success = map.open(nstr(fn.GetFullPath()));
 	}
+	map_opened = success;
 }
 
 Editor::Editor(CopyBuffer &copybuffer, LiveClient* client) :
