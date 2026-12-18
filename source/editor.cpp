@@ -67,6 +67,18 @@ namespace {
 		std::error_code error;
 		fs::remove(utf8Path(path), error);
 	}
+
+	// Removes a "name~" backup once "name" exists again. A backup whose file is missing (a kept file that could
+	// not be restored) is the only copy left, so it stays.
+	void removeReplacedBackup(const std::string &backup) {
+		if (backup.empty() || backup.back() != '~') {
+			return;
+		}
+		std::error_code error;
+		if (fs::exists(utf8Path(backup.substr(0, backup.size() - 1)), error)) {
+			fs::remove(utf8Path(backup), error);
+		}
+	}
 }
 
 Editor::Editor(CopyBuffer &copybuffer) :
@@ -469,11 +481,11 @@ void Editor::saveMap(FileName filename, bool showdialog) {
 		}
 	} else {
 		// Delete the temporary files
-		removeMapFile(backup_otbm);
-		removeMapFile(backup_house);
-		removeMapFile(backup_spawn);
-		removeMapFile(backup_spawn_npc);
-		removeMapFile(backup_zones);
+		removeReplacedBackup(backup_otbm);
+		removeReplacedBackup(backup_house);
+		removeReplacedBackup(backup_spawn);
+		removeReplacedBackup(backup_spawn_npc);
+		removeReplacedBackup(backup_zones);
 	}
 
 	deleteOldBackups(map_path + "backups/");

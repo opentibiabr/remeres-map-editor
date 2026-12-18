@@ -5381,11 +5381,17 @@ bool IOMapOTBM::keepUnloadedFile(const Map &map, const wxString &filepath) {
 		return false;
 	}
 
-	// Editor::saveMap moves the old file aside before saving, so put it back as it was
+	// Editor::saveMap moves the old file aside before saving, so put it back as it was. It is copied, not
+	// renamed: the backup stays where the crash recovery in .saving.txt expects it until the save finishes.
+	const wxString name = FileName(filepath).GetFullName();
 	if (const wxString backupPath = filepath + "~"; !wxFileExists(filepath) && wxFileExists(backupPath)) {
-		wxRenameFile(backupPath, filepath, false);
+		if (!wxCopyFile(backupPath, filepath, false)) {
+			// Editor::saveMap keeps a backup whose file is missing, so the only copy is not deleted
+			warnings.push_back(name + " could not be restored; the previous version is kept as " + FileName(backupPath).GetFullName() + ".");
+			return true;
+		}
 	}
-	warnings.push_back(FileName(filepath).GetFullName() + " was not saved: it could not be read when the map was opened, so the file was kept as it is.");
+	warnings.push_back(name + " was not saved: it could not be read when the map was opened, so the file was kept as it is.");
 	return true;
 }
 
