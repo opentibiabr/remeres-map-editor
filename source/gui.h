@@ -252,6 +252,8 @@ public:
 	SearchResultWindow* ShowSearchWindow();
 	void HideSearchWindow();
 	SearchResultWindow* ShowCommandOutputWindow();
+	// Clears the command output window when it exists, without opening it
+	void ClearCommandOutputWindow();
 
 	ActionsHistoryWindow* ShowActionsWindow();
 	void HideActionsWindow();

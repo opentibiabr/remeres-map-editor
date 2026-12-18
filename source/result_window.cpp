@@ -56,8 +56,9 @@ void SearchResultWindow::AddPosition(wxString description, Position pos) {
 }
 
 void SearchResultWindow::AddLine(const wxString &line) {
-	// "32369-32375,32241,7" is a row of tiles; a click goes to the first one.
-	static const std::regex expression(R"(\b(\d{1,5})(?:-\d{1,5})?, ?(\d{1,5}), ?(\d{1,2})\b)");
+	// "32369-32375,32241,7" is a row of tiles; a click goes to the first one. A number right after a
+	// minus sign, a letter or another digit is not a coordinate start, so "-1,32241,7" is not read as "1,32241,7".
+	static const std::regex expression(R"((?:^|[^-\w])(\d{1,5})(?:-\d{1,5})?, ?(\d{1,5}), ?(\d{1,2})\b)");
 
 	Position* target = nullptr;
 	std::smatch match;

@@ -911,6 +911,12 @@ SearchResultWindow* GUI::ShowSearchWindow() {
 	return search_result_window;
 }
 
+void GUI::ClearCommandOutputWindow() {
+	if (command_output_window) {
+		command_output_window->Clear();
+	}
+}
+
 SearchResultWindow* GUI::ShowCommandOutputWindow() {
 	if (!command_output_window) {
 		command_output_window = newd SearchResultWindow(root);

@@ -5920,21 +5920,30 @@ bool IOMapOTBM::saveMap(Map &map, const FileName &identifier) {
 		return false;
 	}
 
+	unsavedAuxiliaryFiles_.clear();
 	if (!saveMap(map, f)) {
 		return false;
 	}
 
 	g_gui.SetLoadDone(99, "Saving monster spawns...");
-	saveSpawns(map, identifier);
+	if (!saveSpawns(map, identifier)) {
+		unsavedAuxiliaryFiles_.emplace_back(map.spawnmonsterfile);
+	}
 
 	g_gui.SetLoadDone(99, "Saving houses...");
-	saveHouses(map, identifier);
+	if (!saveHouses(map, identifier)) {
+		unsavedAuxiliaryFiles_.emplace_back(map.housefile);
+	}
 
 	g_gui.SetLoadDone(99, "Saving zones...");
-	saveZones(map, identifier);
+	if (!saveZones(map, identifier)) {
+		unsavedAuxiliaryFiles_.emplace_back(map.zonefile);
+	}
 
 	g_gui.SetLoadDone(99, "Saving npcs spawns...");
-	saveSpawnsNpc(map, identifier);
+	if (!saveSpawnsNpc(map, identifier)) {
+		unsavedAuxiliaryFiles_.emplace_back(map.spawnnpcfile);
+	}
 	return true;
 }
 

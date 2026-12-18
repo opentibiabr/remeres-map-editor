@@ -62,6 +62,11 @@ namespace {
 		}
 		command.Replace("{map}", asArgument(map.GetFullPath()));
 
+		if (!map.DirExists()) {
+			output.Add("The folder of the map does not exist: " + map.GetPath());
+			return -1;
+		}
+
 		wxExecuteEnv environment;
 		environment.cwd = map.GetPath();
 
@@ -106,7 +111,10 @@ void MapCommands::afterSave(const wxFileName &map) {
 	wxArrayString output;
 	const long code = runCommand(Config::COMMAND_AFTER_SAVE, map, "Running the command that follows a save...", output);
 
-	if (!output.IsEmpty()) {
+	// A run without output still clears what an earlier run printed
+	if (output.IsEmpty()) {
+		g_gui.ClearCommandOutputWindow();
+	} else {
 		SearchResultWindow* window = g_gui.ShowCommandOutputWindow();
 		window->Clear();
 		const size_t shown = std::min<size_t>(output.GetCount(), MAX_LINES_IN_WINDOW);

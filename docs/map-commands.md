@@ -14,7 +14,7 @@ An empty command runs nothing, which is the default.
 
 - Write the program as a name that is in the PATH or as a full path. It runs in the folder of the map, so relative paths in its arguments start there.
 - `{map}` is replaced by the full path of the map.
-- The program starts directly and not through a shell. For pipes or `%VARIABLES%`, call the shell yourself: `cmd /c ...` or `sh -c "..."`.
+- The program starts directly and not through a shell. For pipes or `%VARIABLES%`, call the shell yourself: `cmd /c ...` or `sh -c '...'`. `{map}` is already quoted, so pass it to `sh` as an argument instead of inside the script: `sh -c 'python ../tools/make_map.py "$1"' sh {map}`.
 - An exit code other than 0 means that it failed.
 - The editor waits for the program, so it has to finish by itself and cannot ask questions.
 

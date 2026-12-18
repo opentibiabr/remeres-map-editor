@@ -241,6 +241,7 @@ bool Editor::saveMap(FileName filename, bool showdialog) {
 	std::string savefile = filename.GetFullPath().mb_str(wxConvUTF8).data();
 	bool save_as = false;
 	bool save_otgz = false;
+	std::vector<std::string> unsaved_files;
 
 	if (savefile.empty()) {
 		savefile = map.filename;
@@ -343,6 +344,7 @@ bool Editor::saveMap(FileName filename, bool showdialog) {
 		// Perform the actual save
 		IOMapOTBM mapsaver(map.getVersion());
 		bool success = mapsaver.saveMap(map, fn);
+		unsaved_files = mapsaver.getUnsavedAuxiliaryFiles();
 
 		if (showdialog) {
 			g_gui.DestroyLoadBar();
@@ -460,6 +462,17 @@ bool Editor::saveMap(FileName filename, bool showdialog) {
 	deleteOldBackups(map_path + "backups/");
 
 	clearChanges();
+
+	// The map itself is saved, but report the files that were not and do not treat it as a full save
+	if (!unsaved_files.empty()) {
+		wxString text = "The map was saved, but these files could not be written:\n";
+		for (const auto &file : unsaved_files) {
+			text << "\n"
+				 << wxstr(file);
+		}
+		g_gui.PopupDialog("Save incomplete", text, wxOK | wxICON_WARNING);
+		return false;
+	}
 	return true;
 }
 
