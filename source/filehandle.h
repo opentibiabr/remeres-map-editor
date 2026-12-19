@@ -404,6 +404,8 @@ public:
 	virtual ~DiskNodeFileWriteHandle();
 
 	virtual void close();
+	// Flushes and closes the file; false when any write, the flush or the close failed
+	bool closeChecked();
 
 protected:
 	virtual void renewCache();

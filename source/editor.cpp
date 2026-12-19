@@ -268,10 +268,11 @@ void Editor::clearChanges() {
 	actionQueue->setSavePoint();
 }
 
-void Editor::saveMap(FileName filename, bool showdialog) {
+bool Editor::saveMap(FileName filename, bool showdialog) {
 	std::string savefile = filename.GetFullPath().mb_str(wxConvUTF8).data();
 	bool save_as = false;
 	bool save_otgz = false;
+	std::vector<std::string> unsaved_files;
 
 	if (savefile.empty()) {
 		savefile = map.filename;
@@ -374,6 +375,7 @@ void Editor::saveMap(FileName filename, bool showdialog) {
 		// Perform the actual save
 		IOMapOTBM mapsaver(map.getVersion());
 		bool success = mapsaver.saveMap(map, fn);
+		unsaved_files = mapsaver.getUnsavedAuxiliaryFiles();
 
 		if (showdialog) {
 			g_gui.DestroyLoadBar();
@@ -425,9 +427,25 @@ void Editor::saveMap(FileName filename, bool showdialog) {
 
 		// If failure, don't run the rest of the function
 		if (!success) {
-			return;
+			return false;
 		}
 	}
+
+	// A file that failed to save gets its previous version back: the temporary backup is removed below
+	// when automatic backups are disabled, and the old content must outlive the failed write
+	const auto restoreFailed = [&](const std::string &file, const std::string &backup) {
+		if (backup.empty() || std::find(unsaved_files.begin(), unsaved_files.end(), file) == unsaved_files.end()) {
+			return;
+		}
+		const wxString target = wxstr(map_path + file);
+		if (!wxCopyFile(wxstr(backup), target, true)) {
+			spdlog::error("Could not restore {} from {}", nstr(target), backup);
+		}
+	};
+	restoreFailed(map.housefile, backup_house);
+	restoreFailed(map.spawnmonsterfile, backup_spawn);
+	restoreFailed(map.spawnnpcfile, backup_spawn_npc);
+	restoreFailed(map.zonefile, backup_zones);
 
 	// Move to permanent backup
 	if (!save_as && g_settings.getInteger(Config::ALWAYS_MAKE_BACKUP)) {
@@ -491,7 +509,20 @@ void Editor::saveMap(FileName filename, bool showdialog) {
 
 	deleteOldBackups(map_path + "backups/");
 
+	// The map itself is saved, but report the files that were not and do not treat it as a full save.
+	// The map stays marked as changed so the unwritten edits are not lost on close.
+	if (!unsaved_files.empty()) {
+		wxString text = "The map was saved, but these files could not be written:\n";
+		for (const auto &file : unsaved_files) {
+			text << "\n"
+				 << wxstr(file);
+		}
+		g_gui.PopupDialog("Save incomplete", text, wxOK | wxICON_WARNING);
+		return false;
+	}
+
 	clearChanges();
+	return true;
 }
 
 bool Editor::importMiniMap(FileName filename, int import, int import_x_offset, int import_y_offset, int import_z_offset) {

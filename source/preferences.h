@@ -73,6 +73,9 @@ protected:
 	wxCheckBox* allow_multiple_orderitems_chkbox;
 	wxCheckBox* merge_move_chkbox;
 	wxCheckBox* merge_paste_chkbox;
+	wxTextCtrl* command_before_open_text = nullptr;
+	wxTextCtrl* command_after_save_text = nullptr;
+	wxTextCtrl* map_commands_pattern_text = nullptr;
 
 	// Graphics
 	wxCheckBox* icon_selection_shadow_chkbox;

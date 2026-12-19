@@ -548,13 +548,18 @@ bool MainFrame::DoQuerySave(bool doclose, bool checkTileset) {
 		);
 
 		if (ret == wxID_YES) {
+			// Keep the map open when the save failed, so its unsaved edits are not lost
 			if (g_gui.GetCurrentMap().hasFile()) {
-				g_gui.SaveCurrentMap(true);
+				if (!g_gui.SaveCurrentMap(true)) {
+					return false;
+				}
 			} else {
 				wxFileDialog file(this, "Save...", "", "", "*.otbm", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
 				int32_t result = file.ShowModal();
 				if (result == wxID_OK) {
-					g_gui.SaveCurrentMap(file.GetPath(), true);
+					if (!g_gui.SaveCurrentMap(file.GetPath(), true)) {
+						return false;
+					}
 				} else {
 					return false;
 				}

@@ -277,6 +277,9 @@ void Settings::IO(IOMode mode) {
 	Int(DELETE_BACKUP_DAYS, 0);
 	Int(COPY_POSITION_FORMAT, 0);
 	Int(COPY_AREA_FORMAT, 0);
+	String(COMMAND_BEFORE_OPEN, "");
+	String(COMMAND_AFTER_SAVE, "");
+	String(MAP_COMMANDS_PATTERN, "*");
 
 	section("Graphics");
 	Int(TEXTURE_MANAGEMENT, 1);

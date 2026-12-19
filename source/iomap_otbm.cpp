@@ -5964,21 +5964,32 @@ bool IOMapOTBM::saveMap(Map &map, const FileName &identifier) {
 		return false;
 	}
 
-	if (!saveMap(map, f)) {
+	unsavedAuxiliaryFiles_.clear();
+	// The writer buffers its output: only the final flush and close prove the map reached the disk
+	if (!saveMap(map, f) || !f.closeChecked()) {
+		error("Could not write file %s", (const char*)identifier.GetFullPath().mb_str(wxConvUTF8));
 		return false;
 	}
 
 	g_gui.SetLoadDone(99, "Saving monster spawns...");
-	saveSpawns(map, identifier);
+	if (!saveSpawns(map, identifier)) {
+		unsavedAuxiliaryFiles_.emplace_back(map.spawnmonsterfile);
+	}
 
 	g_gui.SetLoadDone(99, "Saving houses...");
-	saveHouses(map, identifier);
+	if (!saveHouses(map, identifier)) {
+		unsavedAuxiliaryFiles_.emplace_back(map.housefile);
+	}
 
 	g_gui.SetLoadDone(99, "Saving zones...");
-	saveZones(map, identifier);
+	if (!saveZones(map, identifier)) {
+		unsavedAuxiliaryFiles_.emplace_back(map.zonefile);
+	}
 
 	g_gui.SetLoadDone(99, "Saving npcs spawns...");
-	saveSpawnsNpc(map, identifier);
+	if (!saveSpawnsNpc(map, identifier)) {
+		unsavedAuxiliaryFiles_.emplace_back(map.spawnnpcfile);
+	}
 	return true;
 }
 
