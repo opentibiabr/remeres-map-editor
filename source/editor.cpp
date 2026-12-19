@@ -399,6 +399,22 @@ bool Editor::saveMap(FileName filename, bool showdialog) {
 		}
 	}
 
+	// A file that failed to save gets its previous version back: the temporary backup is removed below
+	// when automatic backups are disabled, and the old content must outlive the failed write
+	const auto restoreFailed = [&](const std::string &file, const std::string &backup) {
+		if (backup.empty() || std::find(unsaved_files.begin(), unsaved_files.end(), file) == unsaved_files.end()) {
+			return;
+		}
+		const wxString target = wxstr(map_path + file);
+		if (!wxCopyFile(wxstr(backup), target, true)) {
+			spdlog::error("Could not restore {} from {}", nstr(target), backup);
+		}
+	};
+	restoreFailed(map.housefile, backup_house);
+	restoreFailed(map.spawnmonsterfile, backup_spawn);
+	restoreFailed(map.spawnnpcfile, backup_spawn_npc);
+	restoreFailed(map.zonefile, backup_zones);
+
 	// Move to permanent backup
 	if (!save_as && g_settings.getInteger(Config::ALWAYS_MAKE_BACKUP)) {
 		std::string backup_path = map_path + "backups/";
