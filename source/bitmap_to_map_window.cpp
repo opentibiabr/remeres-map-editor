@@ -747,7 +747,7 @@ void BitmapToMapWindow::OnClickSavePreset(wxCommandEvent &event) {
 		colorNode.append_attribute("ignore") = dc.ignore;
 	}
 
-	if (doc.save_file(filepath.c_str(), "\t", pugi::format_default, pugi::encoding_utf8)) {
+	if (saveXmlFile(doc, wxstr(filepath))) {
 		wxMessageBox("Preset saved successfully.", "Bitmap to Map", wxOK | wxICON_INFORMATION);
 	} else {
 		wxMessageBox("Failed to save preset.", "Error", wxOK | wxICON_ERROR);
@@ -763,7 +763,7 @@ void BitmapToMapWindow::OnClickLoadPreset(wxCommandEvent &event) {
 	std::string filepath = nstr(dlg.GetPath());
 
 	pugi::xml_document doc;
-	pugi::xml_parse_result result = doc.load_file(filepath.c_str());
+	pugi::xml_parse_result result = loadXmlFile(doc, wxstr(filepath));
 	if (!result) {
 		wxMessageBox("Failed to load preset: Invalid XML format.", "Error", wxOK | wxICON_ERROR);
 		return;
