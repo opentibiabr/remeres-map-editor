@@ -5921,7 +5921,9 @@ bool IOMapOTBM::saveMap(Map &map, const FileName &identifier) {
 	}
 
 	unsavedAuxiliaryFiles_.clear();
-	if (!saveMap(map, f)) {
+	// The writer buffers its output: only the final flush and close prove the map reached the disk
+	if (!saveMap(map, f) || !f.closeChecked()) {
+		error("Could not write file %s", (const char*)identifier.GetFullPath().mb_str(wxConvUTF8));
 		return false;
 	}
 

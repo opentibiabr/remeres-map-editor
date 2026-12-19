@@ -461,9 +461,8 @@ bool Editor::saveMap(FileName filename, bool showdialog) {
 
 	deleteOldBackups(map_path + "backups/");
 
-	clearChanges();
-
-	// The map itself is saved, but report the files that were not and do not treat it as a full save
+	// The map itself is saved, but report the files that were not and do not treat it as a full save.
+	// The map stays marked as changed so the unwritten edits are not lost on close.
 	if (!unsaved_files.empty()) {
 		wxString text = "The map was saved, but these files could not be written:\n";
 		for (const auto &file : unsaved_files) {
@@ -473,6 +472,8 @@ bool Editor::saveMap(FileName filename, bool showdialog) {
 		g_gui.PopupDialog("Save incomplete", text, wxOK | wxICON_WARNING);
 		return false;
 	}
+
+	clearChanges();
 	return true;
 }
 

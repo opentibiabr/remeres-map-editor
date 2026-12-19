@@ -383,9 +383,10 @@ public:
 	Map &GetCurrentMap();
 	int GetOpenMapCount();
 	bool ShouldSave();
-	void SaveCurrentMap(FileName filename, bool showdialog); // "" means default filename
-	void SaveCurrentMap(bool showdialog = true) {
-		SaveCurrentMap(wxString(""), showdialog);
+	// Returns false when the map or one of its files could not be written
+	bool SaveCurrentMap(FileName filename, bool showdialog); // "" means default filename
+	bool SaveCurrentMap(bool showdialog = true) {
+		return SaveCurrentMap(wxString(""), showdialog);
 	}
 	bool NewMap();
 	void OpenMap();

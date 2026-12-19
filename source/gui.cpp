@@ -422,12 +422,13 @@ void GUI::unloadMapWindow() {
 	g_npcs.clear();
 }
 
-void GUI::SaveCurrentMap(FileName filename, bool showdialog) {
+bool GUI::SaveCurrentMap(FileName filename, bool showdialog) {
+	bool saved = false;
 	MapTab* mapTab = GetCurrentMapTab();
 	if (mapTab) {
 		Editor* editor = mapTab->GetEditor();
 		if (editor) {
-			const bool saved = editor->saveMap(filename, showdialog);
+			saved = editor->saveMap(filename, showdialog);
 
 			const std::string &filename = editor->getMap().getFilename();
 			const Position &position = mapTab->GetScreenCenterPosition();
@@ -445,6 +446,7 @@ void GUI::SaveCurrentMap(FileName filename, bool showdialog) {
 	UpdateTitle();
 	root->UpdateMenubar();
 	root->Refresh();
+	return saved;
 }
 
 bool GUI::IsEditorOpen() const {
