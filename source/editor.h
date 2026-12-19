@@ -72,6 +72,10 @@ public: // Functions
 	void SendNodeRequests();
 
 	bool hasChanges() const;
+	// False when the map file could not be read; the editor then holds an empty map
+	bool isMapOpened() const {
+		return map_opened;
+	}
 	void clearChanges();
 
 	// Map handling
@@ -165,6 +169,7 @@ protected:
 
 private:
 	friend class MapCanvas;
+	bool map_opened = false;
 	Map map;
 	Selection selection;
 	ActionQueue* actionQueue;
