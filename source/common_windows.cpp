@@ -511,11 +511,19 @@ void MapPropertiesWindow::OnClickOK(wxCommandEvent &WXUNUSED(event)) {
 		map.convert(new_ver, true);
 	}
 
-	map.setMapDescription(nstr(description_ctrl->GetValue()));
-	map.setHouseFilename(nstr(house_filename_ctrl->GetValue()));
-	map.setSpawnMonsterFilename(nstr(spawn_filename_ctrl->GetValue()));
-	map.setSpawnNpcFilename(nstr(spawn_npc_filename_ctrl->GetValue()));
-	map.setZoneFilename(nstr(zone_filename_ctrl->GetValue()));
+	bool changed = new_ver.otbm != old_ver.otbm;
+	const auto setText = [&changed](const std::string &current, const wxString &value, const auto &set) {
+		const std::string text = nstr(value);
+		if (text != current) {
+			set(text);
+			changed = true;
+		}
+	};
+	setText(map.getMapDescription(), description_ctrl->GetValue(), [&map](const std::string &text) { map.setMapDescription(text); });
+	setText(map.getHouseFilename(), house_filename_ctrl->GetValue(), [&map](const std::string &text) { map.setHouseFilename(text); });
+	setText(map.getSpawnFilename(), spawn_filename_ctrl->GetValue(), [&map](const std::string &text) { map.setSpawnMonsterFilename(text); });
+	setText(map.getSpawnNpcFilename(), spawn_npc_filename_ctrl->GetValue(), [&map](const std::string &text) { map.setSpawnNpcFilename(text); });
+	setText(map.getZoneFilename(), zone_filename_ctrl->GetValue(), [&map](const std::string &text) { map.setZoneFilename(text); });
 
 	// Only resize if we have to
 	int new_map_width = width_spin->GetValue();
@@ -524,6 +532,10 @@ void MapPropertiesWindow::OnClickOK(wxCommandEvent &WXUNUSED(event)) {
 		map.setWidth(new_map_width);
 		map.setHeight(new_map_height);
 		g_gui.FitViewToMap(view);
+		changed = true;
+	}
+	if (changed) {
+		map.markChanged();
 	}
 	g_gui.RefreshPalettes();
 

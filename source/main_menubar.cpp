@@ -2498,7 +2498,6 @@ void MainMenuBar::OnMapRemoveEmptyMonsterSpawns(wxCommandEvent &WXUNUSED(event))
 		wxString msg;
 		msg << removed << " empty monsters spawns removed.";
 		g_gui.PopupDialog("Search completed", msg, wxOK);
-		g_gui.GetCurrentMap().doChange();
 	}
 }
 
@@ -2571,7 +2570,6 @@ void MainMenuBar::OnMapRemoveEmptyNpcSpawns(wxCommandEvent &WXUNUSED(event)) {
 		wxString msg;
 		msg << removed << " empty npcs spawns removed.";
 		g_gui.PopupDialog("Search completed", msg, wxOK);
-		g_gui.GetCurrentMap().doChange();
 	}
 }
 

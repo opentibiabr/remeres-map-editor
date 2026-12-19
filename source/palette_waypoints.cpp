@@ -181,6 +181,7 @@ void WaypointPalettePanel::OnEditWaypointLabel(wxListEvent &event) {
 				}
 
 				map->waypoints.addWaypoint(nwp);
+				map->markChanged();
 				g_gui.waypoint_brush->setWaypoint(nwp);
 
 				// Refresh other palettes
@@ -217,6 +218,7 @@ void WaypointPalettePanel::OnClickRemoveWaypoint(wxCommandEvent &event) {
 				map->getTileL(wp->pos)->decreaseWaypointCount();
 			}
 			map->waypoints.removeWaypoint(wp->name);
+			map->markChanged();
 		}
 		waypoint_list->DeleteItem(item);
 		refresh_timer.Start(300, true);
