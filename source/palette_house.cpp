@@ -366,6 +366,7 @@ void HousePalettePanel::OnClickAddHouse(wxCommandEvent &event) {
 	new_house->townid = town->getID();
 
 	map->houses.addHouse(new_house);
+	map->markChanged();
 	house_list->Append(wxstr(new_house->getDescription()), new_house);
 	SelectHouse(house_list->FindString(wxstr(new_house->getDescription())));
 	g_gui.SelectBrush();
@@ -386,6 +387,7 @@ void HousePalettePanel::OnClickEditHouse(wxCommandEvent &event) {
 		int ret = d->ShowModal();
 		if (ret == 1) {
 			// Something changed, change name of house
+			map->markChanged();
 			house_list->SetString(selection, wxstr(house->getDescription()));
 			house_list->Sort();
 			refresh_timer.Start(300, true);
@@ -398,6 +400,7 @@ void HousePalettePanel::OnClickRemoveHouse(wxCommandEvent &event) {
 	if (selection != wxNOT_FOUND) {
 		House* house = reinterpret_cast<House*>(house_list->GetClientData(selection));
 		map->houses.removeHouse(house);
+		map->markChanged();
 		house_list->Delete(selection);
 		refresh_timer.Start(300, true);
 
@@ -547,14 +550,19 @@ void EditHouseDialog::OnClickOK(wxCommandEvent &WXUNUSED(event)) {
 			}
 		}
 
-		// Transfer to house
-		what_house->name = nstr(house_name);
-		what_house->rent = new_house_rent;
-		what_house->clientid = new_house_clientid;
-		what_house->beds = new_house_beds;
-		what_house->guildhall = guildhall_field->GetValue();
+		// Transfer to house; 1 tells the caller that something changed
+		const std::string new_house_name = nstr(house_name);
+		const bool new_house_guildhall = guildhall_field->GetValue();
+		const bool changed = what_house->name != new_house_name || what_house->rent != new_house_rent || what_house->clientid != new_house_clientid || what_house->beds != new_house_beds || what_house->guildhall != new_house_guildhall;
+		if (changed) {
+			what_house->name = new_house_name;
+			what_house->rent = new_house_rent;
+			what_house->clientid = new_house_clientid;
+			what_house->beds = new_house_beds;
+			what_house->guildhall = new_house_guildhall;
+		}
 
-		EndModal(1);
+		EndModal(changed ? 1 : 0);
 	}
 }
 

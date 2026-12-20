@@ -46,7 +46,8 @@ namespace LuaAPI {
 	void noteTileObject(const void* object, const Tile* tile);
 
 	// Called by item, creature and spawn setters before they change the object.
-	// Inside app.transaction, the object's tile joins the undo step.
+	// Inside app.transaction, the object's tile joins the undo step; outside it,
+	// the map is marked as changed.
 	void markObjectForUndo(const void* object);
 
 	void registerColor(sol::state &lua);

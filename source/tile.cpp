@@ -269,8 +269,11 @@ int Tile::getIndexOf(Item* item) const {
 }
 
 Item* Tile::getTopItem() const {
-	if (!items.empty() && !items.back()->isMetaItem()) {
-		return items.back();
+	// Skip metaitems (such as the invisible posts of steel bars) so the visible item below is found
+	for (auto it = items.rbegin(); it != items.rend(); ++it) {
+		if (!(*it)->isMetaItem()) {
+			return *it;
+		}
 	}
 	if (ground && !ground->isMetaItem()) {
 		return ground;
@@ -851,8 +854,8 @@ void Tile::tableize(BaseMap* parent) {
 	TableBrush::doTables(parent, this);
 }
 
-void Tile::carpetize(BaseMap* parent) {
-	CarpetBrush::doCarpets(parent, this);
+void Tile::carpetize(BaseMap* parent, bool keepGroundBorders, const CarpetBrush* paintedBrush) {
+	CarpetBrush::doCarpets(parent, this, keepGroundBorders, paintedBrush);
 }
 
 void Tile::selectGround() {
