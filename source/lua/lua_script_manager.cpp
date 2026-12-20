@@ -85,6 +85,8 @@ void LuaScriptManager::shutdown() {
 	scripts.clear();
 	clearAllCallbacks();
 	engine.shutdown();
+	// No script can hold their objects any more
+	LuaAPI::releaseRolledBackTiles();
 	initialized = false;
 }
 

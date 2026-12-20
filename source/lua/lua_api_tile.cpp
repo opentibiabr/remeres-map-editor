@@ -48,6 +48,13 @@ namespace LuaAPI {
 		return object;
 	}
 
+	// Drops the monsters of a tile from the handed-out objects before they are deleted
+	static void forgetTileMonsters(const Tile* tile) {
+		for (const Monster* monster : tile->monsters) {
+			forgetTileObject(monster);
+		}
+	}
+
 	// Helper to get items as a Lua table
 	static sol::table getTileItems(Tile* tile, sol::this_state ts) {
 		sol::state_view lua(ts);
@@ -106,6 +113,7 @@ namespace LuaAPI {
 		markTileForUndo(tile);
 
 		// Find and remove the item
+		forgetTileObject(itemToRemove);
 		if (tile->removeItem(itemToRemove)) {
 			tile->modify();
 			return true;
@@ -137,6 +145,7 @@ namespace LuaAPI {
 		markTileForUndo(tile);
 
 		// Remove existing monsters
+		forgetTileMonsters(tile);
 		tile->clearMonsters();
 
 		// Create new monster
@@ -164,6 +173,7 @@ namespace LuaAPI {
 			return false;
 		}
 		markTileForUndo(tile);
+		forgetTileMonsters(tile);
 		tile->clearMonsters();
 		tile->modify();
 		return true;
@@ -228,6 +238,7 @@ namespace LuaAPI {
 		// Remove spawn from map metadata
 		map.removeSpawnMonster(tile);
 
+		forgetTileObject(tile->spawnMonster);
 		tile->clearSpawnMonster();
 		tile->modify();
 		return true;

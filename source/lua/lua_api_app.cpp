@@ -36,6 +36,7 @@
 #include <unordered_set>
 #include <unordered_map>
 #include <memory>
+#include <vector>
 #include <cstdio>
 #include <print>
 #include <thread>
@@ -92,7 +93,10 @@ namespace LuaAPI {
 		std::unique_ptr<Action> action;
 		std::unordered_map<uint64_t, std::unique_ptr<Tile>> originalTiles;
 		// Items, creatures and spawns handed to the script, and the tile each came from
-		std::unordered_map<const void*, Position> objectTiles;
+		std::unordered_map<std::uintptr_t, Position> objectTiles;
+		// Live tiles a rollback took off the map. A script that caught the error may
+		// still hold their items, creatures or spawns, so they live as long as the Lua state.
+		std::vector<std::unique_ptr<Tile>> rolledBackTiles;
 
 		uint64_t positionKey(const Position &pos) const {
 			return (static_cast<uint64_t>(pos.x) << 32) | (static_cast<uint64_t>(pos.y) << 16) | static_cast<uint64_t>(pos.z);
@@ -171,6 +175,7 @@ namespace LuaAPI {
 
 					updateTileMetadata(editor, modifiedTile.get(), false);
 					updateTileMetadata(editor, editor->getMap().getTile(pos), true);
+					rolledBackTiles.push_back(std::move(modifiedTile));
 				}
 			}
 			originalTiles.clear();
@@ -192,13 +197,21 @@ namespace LuaAPI {
 			}
 		}
 
-		void noteObjectTile(const void* object, const Tile* tile) {
-			if (active && object && tile) {
+		void noteObjectTile(std::uintptr_t object, const Tile* tile) {
+			if (active && object != 0 && tile) {
 				objectTiles[object] = tile->getPosition();
 			}
 		}
 
-		Tile* tileOfObject(const void* object) const {
+		void forgetObject(std::uintptr_t object) {
+			objectTiles.erase(object);
+		}
+
+		void releaseRolledBackTiles() {
+			rolledBackTiles.clear();
+		}
+
+		Tile* tileOfObject(std::uintptr_t object) const {
 			if (!active) {
 				return nullptr;
 			}
@@ -223,11 +236,19 @@ namespace LuaAPI {
 		}
 	};
 
-	void noteTileObject(const void* object, const Tile* tile) {
+	void noteTileObjectKey(std::uintptr_t object, const Tile* tile) {
 		LuaTransaction::getInstance().noteObjectTile(object, tile);
 	}
 
-	void markObjectForUndo(const void* object) {
+	void forgetTileObjectKey(std::uintptr_t object) {
+		LuaTransaction::getInstance().forgetObject(object);
+	}
+
+	void releaseRolledBackTiles() {
+		LuaTransaction::getInstance().releaseRolledBackTiles();
+	}
+
+	void markObjectKeyForUndo(std::uintptr_t object) {
 		LuaTransaction &transaction = LuaTransaction::getInstance();
 		if (transaction.isActive()) {
 			// An object the script got before the transaction began has no known tile
@@ -385,7 +406,11 @@ namespace LuaAPI {
 		}
 	}
 
-	// Transaction function with undo/redo support
+	// Transaction function with undo/redo support.
+	// Undo covers tile edits and changes to the items, creatures and spawns the script
+	// gets from a tile inside the transaction function. An object fetched before
+	// app.transaction began has no known tile, so a change to it gets no undo step:
+	// fetch the objects to change inside the function.
 	static void transaction(const std::string &name, sol::function func) {
 		Editor* editor = g_gui.GetCurrentEditor();
 		if (!editor) {
