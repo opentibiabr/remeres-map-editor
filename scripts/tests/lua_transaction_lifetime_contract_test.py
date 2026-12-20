@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Check that app.transaction keeps the objects a script holds alive, without compiling RME.
+
+A script can hold an item, creature or spawn it got from a tile and keep using it after
+app.transaction ends. The transaction snapshots each tile before the first change, and on
+commit or rollback one of the two tiles leaves the map. These checks pin that the live tile
+(the one the script's objects belong to) is moved, never copied and deleted, and that the
+setters and remove paths keep the object-to-tile notes in step.
+"""
+
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE_REF = None
+
+
+def read_source(path):
+    if SOURCE_REF:
+        return subprocess.check_output(
+            ["git", "show", f"{SOURCE_REF}:{path}"], cwd=ROOT, text=True
+        )
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def method_body(source, signature):
+    """Return the body of the first function whose header starts with signature."""
+    start = source.index(signature)
+    open_brace = source.index("{", start)
+    depth = 0
+    for index in range(open_brace, len(source)):
+        if source[index] == "{":
+            depth += 1
+        elif source[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return source[open_brace + 1:index]
+    raise AssertionError(f"unbalanced braces after {signature!r}")
+
+
+class LuaTransactionLifetimeContractTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = read_source("source/lua/lua_api_app.cpp")
+        cls.api = read_source("source/lua/lua_api.h")
+        cls.tile = read_source("source/lua/lua_api_tile.cpp")
+        cls.item = read_source("source/lua/lua_api_item.cpp")
+        cls.creature = read_source("source/lua/lua_api_creature.cpp")
+        cls.manager = read_source("source/lua/lua_script_manager.cpp")
+        cls.commit = method_body(cls.app, "void commit()")
+        cls.rollback = method_body(cls.app, "void rollback()")
+
+    def test_commit_hands_the_live_tile_to_the_change(self):
+        # The snapshot goes back on the map and the live tile it replaced goes to the Change,
+        # which swaps it in again when the action commits
+        self.assertRegex(
+            self.commit,
+            r"Tile\* modifiedTile = editor->getMap\(\)\.swapTile\(pos, originalTile\.release\(\)\);",
+        )
+        self.assertIn("action->addChange(new Change(modifiedTile));", self.commit)
+        self.assertNotIn("deepCopy", self.commit)
+        self.assertNotRegex(self.commit, r"\bdelete\b")
+        self.assertNotIn("unique_ptr<Tile>", self.commit)
+
+    def test_commit_keeps_the_snapshot_as_the_undo_tile(self):
+        # The undo tile is the snapshot taken before the first change, never a later copy
+        mark = method_body(self.app, "void markTileModified(Tile* tile)")
+        self.assertIn("if (!originalTiles.contains(key))", mark)
+        self.assertIn("originalTiles[key].reset(tile->deepCopy(editor->getMap()));", mark)
+
+    def test_rollback_keeps_the_live_tile_alive(self):
+        self.assertIn("swapTile(pos, originalTile.release())", self.rollback)
+        self.assertIn("rolledBackTiles.push_back(std::move(modifiedTile));", self.rollback)
+        self.assertNotRegex(self.rollback, r"\bdelete\b")
+
+    def test_rolled_back_tiles_are_freed_only_with_the_lua_state(self):
+        shutdown = method_body(self.manager, "void LuaScriptManager::shutdown()")
+        self.assertLess(
+            shutdown.index("engine.shutdown();"),
+            shutdown.index("LuaAPI::releaseRolledBackTiles();"),
+        )
+        self.assertEqual(self.app.count("rolledBackTiles.clear()"), 1)
+        self.assertIn("rolledBackTiles.clear();", method_body(self.app, "void releaseRolledBackTiles() {"))
+
+    def test_objects_handed_out_inside_a_transaction_find_their_tile(self):
+        self.assertIn("noteTileObject(object, tile);", method_body(self.tile, "static T* handOut("))
+        self.assertGreaterEqual(self.tile.count("handOut(tile, "), 4)
+        mark = method_body(self.app, "void markObjectKeyForUndo(std::uintptr_t object)")
+        self.assertIn("transaction.tileOfObject(object)", mark)
+        self.assertIn("transaction.markTileModified(tile);", mark)
+        self.assertIn("editor->getMap().markChanged();", mark)
+
+    def test_object_keys_are_addresses_not_void_pointers(self):
+        self.assertIn("std::unordered_map<std::uintptr_t, Position> objectTiles;", self.app)
+        self.assertNotRegex(self.api + self.app, r"const void\* object")
+        for helper in ("noteTileObject", "forgetTileObject", "markObjectForUndo"):
+            self.assertRegex(
+                self.api,
+                rf"template <typename T>\s+void {helper}\(const T\* object",
+            )
+
+    def test_setters_mark_the_object_before_changing_it(self):
+        # Every item, creature and spawn mutator the API exposes snapshots the tile first
+        for name, source, mutator in (
+            ("item", self.item, r"\bitem\.(set\w+|doRotate)\("),
+            ("creature", self.creature, r"\bm->(set\w+)\("),
+            ("spawn", self.creature, r"\bs->(set\w+)\("),
+        ):
+            calls = list(re.finditer(mutator, source))
+            self.assertTrue(calls, f"no {name} setters found")
+            for call in calls:
+                before = source[max(0, call.start() - 300):call.start()]
+                lambda_start = max(before.rfind("[]("), before.rfind("[require_u16]("))
+                self.assertGreaterEqual(lambda_start, 0, f"{name} setter {call.group(0)} outside a lambda")
+                self.assertIn(
+                    "markObjectForUndo(", before[lambda_start:],
+                    f"{name} setter {call.group(0)} changes the object without markObjectForUndo",
+                )
+
+    def test_removed_objects_are_forgotten_before_they_are_deleted(self):
+        remove_item = method_body(self.tile, "static bool removeItemFromTile(")
+        self.assertLess(remove_item.index("forgetTileObject(itemToRemove);"),
+                        remove_item.index("tile->removeItem(itemToRemove)"))
+        for function in ("static bool removeTileCreature(", "static Monster* setTileCreature("):
+            body = method_body(self.tile, function)
+            self.assertLess(body.index("forgetTileMonsters(tile);"), body.index("tile->clearMonsters();"))
+        remove_spawn = method_body(self.tile, "static bool removeTileSpawn(")
+        self.assertLess(remove_spawn.index("forgetTileObject(tile->spawnMonster);"),
+                        remove_spawn.index("tile->clearSpawnMonster();"))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-ref", help="Read tracked source at a Git revision instead of the working tree")
+    arguments, unittest_arguments = parser.parse_known_args()
+    SOURCE_REF = arguments.source_ref
+    unittest.main(argv=[__file__, *unittest_arguments])
