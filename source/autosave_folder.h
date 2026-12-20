@@ -57,6 +57,8 @@ namespace AutosaveFolder {
 		wxULongLong mapSize = 0;
 		int64_t copyTime = 0;
 		long processId = 0;
+		// Identifies the editor session that wrote the copy
+		wxString session;
 		bool hasOriginalStat = false;
 		wxULongLong originalSize = 0;
 		int64_t originalModified = 0;
@@ -95,6 +97,12 @@ namespace AutosaveFolder {
 
 	// True if the process that wrote a copy is another editor that is still running
 	bool isOtherEditorRunning(long pid);
+
+	// The folder this session writes its copy of a map to. base is used unless it holds a
+	// copy from another session: an editor that is still running, or one that stopped and
+	// whose copy was not recovered (the recovery window was closed without a choice). That
+	// copy is never replaced; this session writes to base-<pid>, or base-<pid>-2 and on.
+	wxString chooseCopyFolder(const wxString &base, const wxString &session, long pid);
 
 	// Finishes or rolls back the swaps that a crash interrupted
 	void repairInterruptedSwaps(const wxString &root);

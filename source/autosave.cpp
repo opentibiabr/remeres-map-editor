@@ -353,12 +353,10 @@ wxString AutosaveManager::ChooseFolder(Editor &editor) const {
 #endif
 	}
 
-	wxString folder = autosaveRoot() + sanitizeName(name) + "-" + shortHash(key);
-
-	// Another running editor already protects the same map
-	AutosaveFolder::RecoveryInfo info;
-	if (AutosaveFolder::readInfo(folder, info) && AutosaveFolder::isOtherEditorRunning(info.processId)) {
-		folder += wxString::Format("-%lu", wxGetProcessId());
+	const wxString base = autosaveRoot() + sanitizeName(name) + "-" + shortHash(key);
+	const wxString folder = AutosaveFolder::chooseCopyFolder(base, sessionKey, static_cast<long>(wxGetProcessId()));
+	if (folder != base) {
+		spdlog::info("Autosave: {} holds a copy from another editor, writing this session's copy to {}", nstr(base), nstr(folder));
 	}
 	return folder;
 }
@@ -514,6 +512,7 @@ bool AutosaveManager::WriteCopy(Editor &editor, wxString &error) {
 	info.mapName = wxstr(map.getName());
 	info.copyTime = wxDateTime::Now().GetTicks();
 	info.processId = static_cast<long>(wxGetProcessId());
+	info.session = sessionKey;
 	info.hasOriginalStat = state.hasOriginalStat;
 	info.originalSize = state.originalSize;
 	info.originalModified = state.originalModified;

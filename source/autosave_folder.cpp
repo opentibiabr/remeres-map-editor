@@ -25,6 +25,7 @@
 #include <wx/filename.h>
 #include <wx/log.h>
 #include <wx/process.h>
+#include <wx/time.h>
 #include <wx/utils.h>
 
 #include <algorithm>
@@ -133,6 +134,7 @@ namespace AutosaveFolder {
 		info.originalPath = config.Read("OriginalPath", wxEmptyString);
 		info.mapName = config.Read("MapName", wxEmptyString);
 		info.mapFile = config.Read("MapFile", wxEmptyString);
+		info.session = config.Read("Session", wxEmptyString);
 		readSize(config, "MapSize", info.mapSize);
 
 		long long number = 0;
@@ -178,6 +180,7 @@ namespace AutosaveFolder {
 		ok = config.Write("MapSize", info.mapSize.ToString()) && ok;
 		ok = config.Write("CopyTime", wxString::Format("%lld", static_cast<long long>(info.copyTime))) && ok;
 		ok = config.Write("ProcessId", wxString::Format("%ld", info.processId)) && ok;
+		ok = config.Write("Session", info.session) && ok;
 		if (info.hasOriginalStat) {
 			ok = config.Write("OriginalSize", info.originalSize.ToString()) && ok;
 			ok = config.Write("OriginalModified", wxString::Format("%lld", static_cast<long long>(info.originalModified))) && ok;
@@ -274,6 +277,30 @@ namespace AutosaveFolder {
 		}
 #endif
 		return true;
+	}
+
+	wxString chooseCopyFolder(const wxString &base, const wxString &session, long pid) {
+		// The session key, not the process id, says the copy is ours: ids are reused after a restart
+		const auto isFree = [&session](const wxString &folder) {
+			if (!wxDirExists(folder)) {
+				return true;
+			}
+			RecoveryInfo info;
+			return readInfo(folder, info) && !info.session.empty() && info.session == session;
+		};
+
+		if (isFree(base)) {
+			return base;
+		}
+		const wxString own = base + wxString::Format("-%ld", pid);
+		for (int attempt = 1; attempt <= 100; ++attempt) {
+			const wxString folder = attempt == 1 ? own : own + wxString::Format("-%d", attempt);
+			if (isFree(folder)) {
+				return folder;
+			}
+		}
+		// Practically unreachable; a unique name never replaces an old copy
+		return own + wxString::Format("-%lld", static_cast<long long>(wxGetUTCTimeMillis().GetValue()));
 	}
 
 	void repairInterruptedSwaps(const wxString &root) {

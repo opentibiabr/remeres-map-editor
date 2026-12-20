@@ -70,7 +70,7 @@ namespace {
 
 	// Writes the files of a copy like AutosaveManager::WriteCopy: map and side files first,
 	// then recovery.ini listing them with their sizes
-	void writeCopy(const wxString &folder, const std::string &tag, bool withInfo = true) {
+	void writeCopy(const wxString &folder, const std::string &tag, bool withInfo = true, const wxString &session = "crashed-session") {
 		wxFileName::Mkdir(folder, 0755, wxPATH_MKDIR_FULL);
 		AutosaveFolder::RecoveryInfo info;
 		info.originalPath = "/maps/map.otbm";
@@ -78,6 +78,7 @@ namespace {
 		info.mapFile = MAP_FILE;
 		info.copyTime = wxDateTime::Now().GetTicks();
 		info.processId = 0;
+		info.session = session;
 		info.hasOriginalStat = true;
 		info.originalSize = 123456;
 		info.originalModified = 1700000000;
@@ -232,6 +233,28 @@ int main(int argc, char** argv) {
 		}
 		ini.Write();
 		expectNothingOffered(root, "does not list its spawn, house and zone files", "no side file list");
+	}
+
+	{
+		// A copy from an editor that stopped and was not recovered (the recovery window was
+		// closed without a choice) must survive this session's autosaves of the same map
+		const wxString root = makeRoot(base, "choose-folder");
+		const wxString folder = AutosaveFolder::joinPath(root, "map");
+		const wxString session = "this-session";
+		check(AutosaveFolder::chooseCopyFolder(folder, session, 4242) == folder, "a map without a copy uses its own folder");
+		writeCopy(folder, "A", true, "crashed-session");
+		check(AutosaveFolder::chooseCopyFolder(folder, session, 4242) == folder + "-4242", "an unrecovered copy from a stopped editor is not replaced");
+		writeCopy(folder + "-4242", "B", true, "older-session-same-pid");
+		check(AutosaveFolder::chooseCopyFolder(folder, session, 4242) == folder + "-4242-2", "a reused process id does not make another session's copy ours");
+		writeCopy(folder + "-4242-2", "C", true, session);
+		check(AutosaveFolder::chooseCopyFolder(folder, session, 4242) == folder + "-4242-2", "this session keeps writing to its own copy");
+		std::vector<wxString> warnings;
+		check(AutosaveFolder::findRecoverableCopies(root, warnings).size() == 3 && warnings.empty(), "the next start offers all three copies");
+
+		const wxString oldRoot = makeRoot(base, "choose-folder-no-session");
+		const wxString oldFolder = AutosaveFolder::joinPath(oldRoot, "map");
+		writeCopy(oldFolder, "A", true, "");
+		check(AutosaveFolder::chooseCopyFolder(oldFolder, session, 4242) == oldFolder + "-4242", "a copy without a session key is not replaced");
 	}
 
 	check(AutosaveFolder::copySideFileName("map-house.xml") == "map-house.xml", "a plain side file name is kept");
