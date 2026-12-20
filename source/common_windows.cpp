@@ -511,11 +511,19 @@ void MapPropertiesWindow::OnClickOK(wxCommandEvent &WXUNUSED(event)) {
 		map.convert(new_ver, true);
 	}
 
-	map.setMapDescription(nstr(description_ctrl->GetValue()));
-	map.setHouseFilename(nstr(house_filename_ctrl->GetValue()));
-	map.setSpawnMonsterFilename(nstr(spawn_filename_ctrl->GetValue()));
-	map.setSpawnNpcFilename(nstr(spawn_npc_filename_ctrl->GetValue()));
-	map.setZoneFilename(nstr(zone_filename_ctrl->GetValue()));
+	bool changed = new_ver.otbm != old_ver.otbm;
+	const auto setText = [&changed](const std::string &current, const wxString &value, const auto &set) {
+		const std::string text = nstr(value);
+		if (text != current) {
+			set(text);
+			changed = true;
+		}
+	};
+	setText(map.getMapDescription(), description_ctrl->GetValue(), [&map](const std::string &text) { map.setMapDescription(text); });
+	setText(map.getHouseFilename(), house_filename_ctrl->GetValue(), [&map](const std::string &text) { map.setHouseFilename(text); });
+	setText(map.getSpawnFilename(), spawn_filename_ctrl->GetValue(), [&map](const std::string &text) { map.setSpawnMonsterFilename(text); });
+	setText(map.getSpawnNpcFilename(), spawn_npc_filename_ctrl->GetValue(), [&map](const std::string &text) { map.setSpawnNpcFilename(text); });
+	setText(map.getZoneFilename(), zone_filename_ctrl->GetValue(), [&map](const std::string &text) { map.setZoneFilename(text); });
 
 	// Only resize if we have to
 	int new_map_width = width_spin->GetValue();
@@ -524,6 +532,10 @@ void MapPropertiesWindow::OnClickOK(wxCommandEvent &WXUNUSED(event)) {
 		map.setWidth(new_map_width);
 		map.setHeight(new_map_height);
 		g_gui.FitViewToMap(view);
+		changed = true;
+	}
+	if (changed) {
+		map.markChanged();
 	}
 	g_gui.RefreshPalettes();
 
@@ -1033,7 +1045,7 @@ void ExportTilesetsWindow::OnClickOK(wxCommandEvent &WXUNUSED(event)) {
 			}
 		}
 
-		doc.save_file(file.GetFullPath().mb_str());
+		saveXmlFile(doc, file.GetFullPath());
 		g_gui.PopupDialog("Successfully saved Tilesets", "Saved tilesets to '" + std::string(file.GetFullPath().mb_str()) + "'", wxOK);
 		g_materials.modify(false);
 	} catch (std::bad_alloc &) {
@@ -1404,6 +1416,7 @@ Brush* FindDialogListBox::GetSelectedBrush() {
 }
 
 void FindDialogListBox::OnDrawItem(wxDC &dc, const wxRect &rect, size_t n) const {
+	dc.SetTextForeground(wxSystemSettings::GetColour(IsSelected(n) ? wxSYS_COLOUR_HIGHLIGHTTEXT : wxSYS_COLOUR_LISTBOXTEXT));
 	if (no_matches) {
 		dc.DrawText("No matches for your search.", rect.GetX() + 40, rect.GetY() + 6);
 	} else if (cleared) {
@@ -1432,15 +1445,7 @@ void FindDialogListBox::OnDrawItem(wxDC &dc, const wxRect &rect, size_t n) const
 			}
 		}
 
-		if (IsSelected(n)) {
-			if (HasFocus()) {
-				dc.SetTextForeground(wxColor(0xFF, 0xFF, 0xFF));
-			} else {
-				dc.SetTextForeground(wxColor(0x00, 0x00, 0xFF));
-			}
-		} else {
-			dc.SetTextForeground(wxColor(0x00, 0x00, 0x00));
-		}
+		dc.SetTextForeground(wxSystemSettings::GetColour(IsSelected(n) ? wxSYS_COLOUR_HIGHLIGHTTEXT : wxSYS_COLOUR_LISTBOXTEXT));
 
 		dc.DrawText(wxstr(brushlist[n]->getName()), rect.GetX() + 40, rect.GetY() + 6);
 	}

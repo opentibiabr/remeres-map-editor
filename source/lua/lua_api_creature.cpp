@@ -46,9 +46,10 @@ namespace LuaAPI {
 			}),
 
 			// Properties (read/write)
-			"spawnTime", sol::property([](Monster* m) -> int { return m ? m->getSpawnMonsterTime() : 0; }, [](Monster* m, int time) { if (m) { m->setSpawnMonsterTime(time); } }),
+			"spawnTime", sol::property([](Monster* m) -> int { return m ? m->getSpawnMonsterTime() : 0; }, [](Monster* m, int time) { if (m) { markObjectForUndo(m); m->setSpawnMonsterTime(time); } }),
 			"direction", sol::property([](Monster* m) -> int { return m ? static_cast<int>(m->getDirection()) : 0; }, [](Monster* m, int dir) {  
 					if (m && dir >= DIRECTION_FIRST && dir <= DIRECTION_LAST) {  
+						markObjectForUndo(m);
 						m->setDirection(static_cast<Direction>(dir));  
 					} }),
 
@@ -78,8 +79,8 @@ namespace LuaAPI {
 			sol::no_constructor,
 
 			// Properties (read/write)
-			"size", sol::property([](SpawnMonster* s) -> int { return s ? s->getSize() : 0; }, [](SpawnMonster* s, int size) { if (s && size > 0 && size < 100) { s->setSize(size); } }),
-			"radius", sol::property([](SpawnMonster* s) -> int { return s ? s->getSize() : 0; }, [](SpawnMonster* s, int size) { if (s && size > 0 && size < 100) { s->setSize(size); } }),
+			"size", sol::property([](SpawnMonster* s) -> int { return s ? s->getSize() : 0; }, [](SpawnMonster* s, int size) { if (s && size > 0 && size < 100) { markObjectForUndo(s); s->setSize(size); } }),
+			"radius", sol::property([](SpawnMonster* s) -> int { return s ? s->getSize() : 0; }, [](SpawnMonster* s, int size) { if (s && size > 0 && size < 100) { markObjectForUndo(s); s->setSize(size); } }),
 
 			// Selection
 			"isSelected", sol::property([](SpawnMonster* s) { return s && s->isSelected(); }),

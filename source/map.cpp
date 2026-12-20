@@ -30,6 +30,7 @@ Map::Map() :
 	height(512),
 	houses(*this),
 	has_changed(false),
+	changed_outside_undo(false),
 	unnamed(false),
 	waypoints(*this),
 	zones(*this) {
@@ -63,6 +64,7 @@ bool Map::open(const std::string file) {
 	}
 
 	has_changed = false;
+	changed_outside_undo = false;
 
 	wxFileName fn = wxstr(file);
 	filename = fn.GetFullPath().mb_str(wxConvUTF8);
@@ -260,6 +262,7 @@ void Map::cleanInvalidTiles(bool showdialog) {
 	}
 
 	uint64_t tiles_done = 0;
+	uint64_t removed = 0;
 
 	for (MapIterator miter = begin(); miter != end(); ++miter) {
 		Tile* tile = (*miter)->get();
@@ -275,6 +278,7 @@ void Map::cleanInvalidTiles(bool showdialog) {
 			} else {
 				delete *item_iter;
 				item_iter = tile->items.erase(item_iter);
+				++removed;
 			}
 		}
 
@@ -287,6 +291,9 @@ void Map::cleanInvalidTiles(bool showdialog) {
 	if (showdialog) {
 		g_gui.DestroyLoadBar();
 	}
+	if (removed > 0) {
+		markChanged();
+	}
 }
 
 void Map::cleanDeletedZones(bool showdialog) {
@@ -295,6 +302,7 @@ void Map::cleanDeletedZones(bool showdialog) {
 	}
 
 	uint64_t tiles_done = 0;
+	uint64_t removed = 0;
 
 	for (MapIterator miter = begin(); miter != end(); ++miter) {
 		Tile* tile = (*miter)->get();
@@ -309,6 +317,7 @@ void Map::cleanDeletedZones(bool showdialog) {
 				++iter;
 			} else {
 				iter = tile->zones.erase(iter);
+				++removed;
 			}
 		}
 
@@ -320,6 +329,9 @@ void Map::cleanDeletedZones(bool showdialog) {
 
 	if (showdialog) {
 		g_gui.DestroyLoadBar();
+	}
+	if (removed > 0) {
+		markChanged();
 	}
 }
 
@@ -344,14 +356,33 @@ Position Map::getZonePosition(unsigned int zoneId) {
 bool Map::doChange() {
 	bool doupdate = !has_changed;
 	has_changed = true;
+	changed_outside_undo = true;
+	countChange();
+	return doupdate;
+}
+
+void Map::countChange() {
 	++change_revision;
 	last_change_time = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void Map::markChanged() {
+	if (doChange()) {
+		g_gui.UpdateTitle();
+	}
+}
+
+bool Map::setHistoryChanged(bool differs_from_save) {
+	const bool changed = differs_from_save || changed_outside_undo;
+	const bool doupdate = changed != has_changed;
+	has_changed = changed;
 	return doupdate;
 }
 
 bool Map::clearChanges() {
 	bool doupdate = has_changed;
 	has_changed = false;
+	changed_outside_undo = false;
 	return doupdate;
 }
 
