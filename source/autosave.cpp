@@ -18,6 +18,7 @@
 #include "main.h"
 
 #include "autosave.h"
+#include "autosave_folder.h"
 
 #include "creature_directories.h"
 #include "editor.h"
@@ -28,12 +29,9 @@
 #include "settings.h"
 
 #include <wx/evtloop.h>
-#include <wx/fileconf.h>
-#include <wx/process.h>
 
 #include <algorithm>
 #include <chrono>
-#include <fstream>
 #include <set>
 
 AutosaveManager g_autosave;
@@ -43,24 +41,6 @@ namespace {
 	constexpr int CHECK_INTERVAL_MS = 5000;
 	// How long the map must be left alone before a copy is written
 	constexpr int64_t IDLE_TIME_MS = 8000;
-	// Leftover temporary folders without an owner are removed after this time
-	constexpr int64_t STALE_TEMP_SECONDS = 60 * 60;
-
-	const wxString INFO_FILE_NAME = "recovery.ini";
-	const wxString TEMP_SUFFIX = ".tmp";
-	const wxString OLD_SUFFIX = ".old";
-
-	struct RecoveryInfo {
-		wxString originalPath;
-		wxString mapName;
-		wxString mapFile;
-		int64_t copyTime = 0;
-		long processId = 0;
-		bool hasOriginalStat = false;
-		wxULongLong originalSize = 0;
-		int64_t originalModified = 0;
-	};
-
 	int64_t steadyNow() {
 		return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 	}
@@ -97,16 +77,9 @@ namespace {
 		return result.empty() ? wxString("map") : result;
 	}
 
-	wxString joinPath(const wxString &folder, const wxString &name) {
-		return FileName(folder, name).GetFullPath();
-	}
-
 	void removeFolder(const wxString &folder) {
-		if (folder.empty() || !wxDirExists(folder)) {
-			return;
-		}
-		wxLogNull nolog;
-		if (!wxFileName::Rmdir(folder, wxPATH_RMDIR_RECURSIVE)) {
+		AutosaveFolder::removeFolder(folder);
+		if (wxDirExists(folder)) {
 			spdlog::warn("Autosave: could not delete {}", nstr(folder));
 		}
 	}
@@ -126,133 +99,10 @@ namespace {
 		return true;
 	}
 
-	bool readInfo(const wxString &folder, RecoveryInfo &info) {
-		const wxString path = joinPath(folder, INFO_FILE_NAME);
-		if (!wxFileExists(path)) {
-			return false;
-		}
-		wxLogNull nolog;
-		wxFileConfig config(wxEmptyString, wxEmptyString, path, wxEmptyString, wxCONFIG_USE_LOCAL_FILE, wxConvUTF8);
-		config.SetPath("/Recovery");
-		info.originalPath = config.Read("OriginalPath", wxEmptyString);
-		info.mapName = config.Read("MapName", wxEmptyString);
-		info.mapFile = config.Read("MapFile", wxEmptyString);
-
-		long long number = 0;
-		if (config.Read("CopyTime", wxEmptyString).ToLongLong(&number)) {
-			info.copyTime = number;
-		}
-		if (config.Read("ProcessId", wxEmptyString).ToLongLong(&number)) {
-			info.processId = static_cast<long>(number);
-		}
-
-		unsigned long long size = 0;
-		long long modified = 0;
-		if (config.Read("OriginalSize", wxEmptyString).ToULongLong(&size) && config.Read("OriginalModified", wxEmptyString).ToLongLong(&modified)) {
-			info.hasOriginalStat = true;
-			info.originalSize = size;
-			info.originalModified = modified;
-		}
-		return !info.mapFile.empty();
-	}
-
-	bool writeInfo(const wxString &folder, const RecoveryInfo &info) {
-		const wxString path = joinPath(folder, INFO_FILE_NAME);
-		wxLogNull nolog;
-		wxFileConfig config(wxEmptyString, wxEmptyString, path, wxEmptyString, wxCONFIG_USE_LOCAL_FILE, wxConvUTF8);
-		config.SetPath("/Recovery");
-		bool ok = config.Write("OriginalPath", info.originalPath);
-		ok = config.Write("MapName", info.mapName) && ok;
-		ok = config.Write("MapFile", info.mapFile) && ok;
-		ok = config.Write("CopyTime", wxString::Format("%lld", static_cast<long long>(info.copyTime))) && ok;
-		ok = config.Write("ProcessId", wxString::Format("%ld", info.processId)) && ok;
-		if (info.hasOriginalStat) {
-			ok = config.Write("OriginalSize", info.originalSize.ToString()) && ok;
-			ok = config.Write("OriginalModified", wxString::Format("%lld", static_cast<long long>(info.originalModified))) && ok;
-		}
-		return config.Flush() && ok && wxFileExists(path);
-	}
-
-	// True if the process that wrote a copy is another editor that is still running
-	bool isOtherEditorRunning(long pid) {
-		if (pid <= 0 || pid == static_cast<long>(wxGetProcessId())) {
-			return false;
-		}
-		if (!wxProcess::Exists(static_cast<int>(pid))) {
-			return false;
-		}
-#ifdef __linux__
-		// The id can belong to an unrelated program after a restart
-		auto readName = [](const std::string &path) {
-			std::ifstream file(path);
-			std::string name;
-			std::getline(file, name);
-			return name;
-		};
-		const std::string own = readName("/proc/self/comm");
-		const std::string other = readName("/proc/" + std::to_string(pid) + "/comm");
-		if (!own.empty() && !other.empty() && own != other) {
-			return false;
-		}
-#endif
-		return true;
-	}
-
-	// Finishes or rolls back a swap that was interrupted by a crash
-	void repairInterruptedSwaps(const wxString &root) {
-		wxArrayString names;
-		{
-			wxLogNull nolog;
-			wxDir dir(root);
-			if (!dir.IsOpened()) {
-				return;
-			}
-			wxString name;
-			for (bool found = dir.GetFirst(&name, wxEmptyString, wxDIR_DIRS); found; found = dir.GetNext(&name)) {
-				names.Add(name);
-			}
-		}
-
-		// The temporary folder is newer than the old one, so it goes first
-		for (const wxString &suffix : { TEMP_SUFFIX, OLD_SUFFIX }) {
-			for (const wxString &name : names) {
-				if (!name.EndsWith(suffix)) {
-					continue;
-				}
-				const wxString folder = joinPath(root, name);
-				const wxString target = joinPath(root, name.Left(name.length() - suffix.length()));
-
-				RecoveryInfo info;
-				const bool complete = readInfo(folder, info);
-				if (complete && isOtherEditorRunning(info.processId)) {
-					continue;
-				}
-				if (!complete) {
-					// A folder that is still being written has no info file yet
-					const wxDateTime modified = FileName::DirName(folder).GetModificationTime();
-					if (modified.IsValid() && (wxDateTime::Now() - modified).GetSeconds() < STALE_TEMP_SECONDS) {
-						continue;
-					}
-					removeFolder(folder);
-					continue;
-				}
-
-				if (!wxDirExists(target)) {
-					wxLogNull nolog;
-					if (wxRename(folder, target) == 0) {
-						continue;
-					}
-				}
-				removeFolder(folder);
-			}
-		}
-	}
-
-	enum {
-		ID_RECOVERY_RECOVER = wxID_HIGHEST + 1,
-		ID_RECOVERY_OPEN_SAVED,
-		ID_RECOVERY_DISCARD,
-	};
+	// These ids are only used as plain ints (buttons, EndModal)
+	constexpr int ID_RECOVERY_RECOVER = wxID_HIGHEST + 1;
+	constexpr int ID_RECOVERY_OPEN_SAVED = ID_RECOVERY_RECOVER + 1;
+	constexpr int ID_RECOVERY_DISCARD = ID_RECOVERY_OPEN_SAVED + 1;
 
 	class RecoveryDialog : public wxDialog {
 	public:
@@ -506,21 +356,86 @@ wxString AutosaveManager::ChooseFolder(Editor &editor) const {
 	wxString folder = autosaveRoot() + sanitizeName(name) + "-" + shortHash(key);
 
 	// Another running editor already protects the same map
-	RecoveryInfo info;
-	if (readInfo(folder, info) && isOtherEditorRunning(info.processId)) {
+	AutosaveFolder::RecoveryInfo info;
+	if (AutosaveFolder::readInfo(folder, info) && AutosaveFolder::isOtherEditorRunning(info.processId)) {
 		folder += wxString::Format("-%lu", wxGetProcessId());
 	}
 	return folder;
 }
 
+std::vector<std::pair<wxString, std::string*>> AutosaveManager::SideFileNames(Map &map) {
+	return {
+		{ "Monster", &map.spawnmonsterfile },
+		{ "Npc", &map.spawnnpcfile },
+		{ "House", &map.housefile },
+		{ "Zone", &map.zonefile },
+	};
+}
+
+bool AutosaveManager::ListSideFiles(Map &map, const wxString &mapFile, std::vector<AutosaveFolder::SideFile> &files, wxString &error) {
+	// A side file the map could not read when it was opened is written empty to the copy,
+	// so the recovered map must keep the real file as it is when it is saved
+	wxString mapFolder;
+	if (!map.getFilename().empty()) {
+		mapFolder = FileName(wxstr(map.getFilename())).GetPath(wxPATH_GET_VOLUME | wxPATH_GET_SEPARATOR);
+	}
+
+	std::vector<wxString> used = { mapFile.Lower(), AutosaveFolder::INFO_FILE_NAME.Lower() };
+	for (const auto &[kind, name] : SideFileNames(map)) {
+		AutosaveFolder::SideFile file;
+		file.kind = kind;
+		file.name = wxstr(*name);
+		file.copyName = AutosaveFolder::copySideFileName(file.name);
+		if (file.copyName.empty()) {
+			error = wxString::Format("the %s file name \"%s\" has no file name to copy", kind.Lower(), file.name);
+			return false;
+		}
+		if (std::ranges::find(used, file.copyName.Lower()) != used.end()) {
+			error = wxString::Format("the %s file name \"%s\" is used twice in the copy", kind.Lower(), file.copyName);
+			return false;
+		}
+		used.push_back(file.copyName.Lower());
+
+		if (!mapFolder.empty()) {
+			const FileName original(mapFolder + file.name);
+			file.kept = std::ranges::any_of(map.unloadedFiles, [&original](const FileName &unloaded) { return unloaded.SameAs(original); });
+		}
+		files.push_back(file);
+	}
+	return true;
+}
+
+void AutosaveManager::RestoreSideFiles(Map &map, const AutosaveFolder::RecoveryInfo &info) {
+	wxString mapFolder;
+	if (!info.originalPath.empty()) {
+		mapFolder = FileName(info.originalPath).GetPath(wxPATH_GET_VOLUME | wxPATH_GET_SEPARATOR);
+	}
+	for (const auto &[kind, name] : SideFileNames(map)) {
+		const auto file = std::ranges::find(info.sideFiles, kind, &AutosaveFolder::SideFile::kind);
+		if (file == info.sideFiles.end()) {
+			continue;
+		}
+		// The copy names its side files by their base names only
+		*name = nstr(file->name);
+		if (file->kept && !mapFolder.empty()) {
+			map.unloadedFiles.emplace_back(mapFolder + file->name);
+		}
+	}
+}
+
 bool AutosaveManager::WriteCopy(Editor &editor, wxString &error) {
 	writing = true;
 	struct ResetWriting {
-		bool &flag;
+		explicit ResetWriting(bool &target) :
+			flag(target) { }
+		ResetWriting(const ResetWriting &) = delete;
+		ResetWriting &operator=(const ResetWriting &) = delete;
 		~ResetWriting() {
 			flag = false;
 		}
-	} resetWriting { writing };
+		bool &flag;
+	};
+	const ResetWriting resetWriting(writing);
 
 	Map &map = editor.getMap();
 	AutosaveState &state = editor.autosave;
@@ -531,14 +446,20 @@ bool AutosaveManager::WriteCopy(Editor &editor, wxString &error) {
 	}
 
 	const wxString folder = state.folder;
-	const wxString tempFolder = folder + TEMP_SUFFIX;
-	const wxString oldFolder = folder + OLD_SUFFIX;
+	const wxString tempFolder = folder + AutosaveFolder::TEMP_SUFFIX;
+	const wxString oldFolder = folder + AutosaveFolder::OLD_SUFFIX;
 
 	wxString mapFile = FileName(wxstr(map.getName())).GetName();
 	if (mapFile.empty()) {
 		mapFile = "map";
 	}
 	mapFile += ".otbm";
+
+	AutosaveFolder::RecoveryInfo info;
+	info.mapFile = mapFile;
+	if (!ListSideFiles(map, mapFile, info.sideFiles, error)) {
+		return false;
+	}
 
 	{
 		wxLogNull nolog;
@@ -549,33 +470,67 @@ bool AutosaveManager::WriteCopy(Editor &editor, wxString &error) {
 		}
 	}
 
-	// The low level saver writes the map and its side files without touching
-	// the map file name, the changed flag or the undo history.
-	IOMapOTBM saver(map.getVersion());
-	if (!saver.saveMap(map, FileName(tempFolder, mapFile))) {
-		error = saver.getError().empty() ? wxString("could not write the map") : saver.getError();
-		removeFolder(tempFolder);
-		return false;
-	}
-	if (!saver.getWarnings().empty()) {
-		error = saver.getWarnings().front();
-		removeFolder(tempFolder);
-		return false;
+	{
+		// The side file names come from the map header and are joined to the copy folder,
+		// so the copy uses their base names; the map gets its own names back afterwards
+		struct RestoreNames {
+			explicit RestoreNames(Map &target) :
+				names(SideFileNames(target)) {
+				for (const auto &[kind, name] : names) {
+					saved.push_back(*name);
+				}
+			}
+			RestoreNames(const RestoreNames &) = delete;
+			RestoreNames &operator=(const RestoreNames &) = delete;
+			~RestoreNames() {
+				for (size_t i = 0; i < names.size(); ++i) {
+					*names[i].second = saved[i];
+				}
+			}
+			std::vector<std::pair<wxString, std::string*>> names;
+			std::vector<std::string> saved;
+		};
+		const RestoreNames restoreNames(map);
+		for (size_t i = 0; i < info.sideFiles.size(); ++i) {
+			*restoreNames.names[i].second = nstr(info.sideFiles[i].copyName);
+		}
+
+		// The low level saver writes the map and its side files without touching
+		// the map file name, the changed flag or the undo history.
+		IOMapOTBM saver(map.getVersion());
+		if (!saver.saveMap(map, FileName(tempFolder, mapFile))) {
+			error = saver.getError().empty() ? wxString("could not write the map") : saver.getError();
+			removeFolder(tempFolder);
+			return false;
+		}
+		if (!saver.getWarnings().empty()) {
+			error = saver.getWarnings().front();
+			removeFolder(tempFolder);
+			return false;
+		}
 	}
 
-	RecoveryInfo info;
 	info.originalPath = wxstr(map.getFilename());
 	info.mapName = wxstr(map.getName());
-	info.mapFile = mapFile;
 	info.copyTime = wxDateTime::Now().GetTicks();
 	info.processId = static_cast<long>(wxGetProcessId());
 	info.hasOriginalStat = state.hasOriginalStat;
 	info.originalSize = state.originalSize;
 	info.originalModified = state.originalModified;
 
-	// The info file is written last: a folder with it is complete
-	if (!writeInfo(tempFolder, info)) {
-		error = "could not write " + joinPath(tempFolder, INFO_FILE_NAME);
+	// The info file is written last and lists every file with its size: a folder with it is complete
+	if (!AutosaveFolder::recordFileSizes(tempFolder, info, error)) {
+		removeFolder(tempFolder);
+		return false;
+	}
+	if (!AutosaveFolder::writeInfo(tempFolder, info)) {
+		error = "could not write " + AutosaveFolder::joinPath(tempFolder, AutosaveFolder::INFO_FILE_NAME);
+		removeFolder(tempFolder);
+		return false;
+	}
+	// The files must be on disk before the swap, or a power cut could leave a renamed but empty copy
+	if (!AutosaveFolder::syncFolder(tempFolder)) {
+		error = "could not write " + tempFolder + " to disk";
 		removeFolder(tempFolder);
 		return false;
 	}
@@ -600,6 +555,7 @@ bool AutosaveManager::WriteCopy(Editor &editor, wxString &error) {
 		}
 	}
 	removeFolder(oldFolder);
+	AutosaveFolder::syncFolder(autosaveRoot());
 
 	state.copiedRevision = revision;
 	return true;
@@ -608,45 +564,14 @@ bool AutosaveManager::WriteCopy(Editor &editor, wxString &error) {
 std::vector<wxString> AutosaveManager::OfferRecovery() {
 	std::vector<wxString> opened;
 
-	const wxString root = autosaveRoot();
-	if (!wxDirExists(root)) {
-		return opened;
+	std::vector<wxString> warnings;
+	const std::vector<AutosaveFolder::RecoverableCopy> copies = AutosaveFolder::findRecoverableCopies(autosaveRoot(), warnings);
+	for (const wxString &warning : warnings) {
+		spdlog::warn("Autosave: {}", nstr(warning));
 	}
 
-	repairInterruptedSwaps(root);
-
-	wxArrayString folders;
-	{
-		wxLogNull nolog;
-		wxDir dir(root);
-		if (!dir.IsOpened()) {
-			return opened;
-		}
-		wxString name;
-		for (bool found = dir.GetFirst(&name, wxEmptyString, wxDIR_DIRS); found; found = dir.GetNext(&name)) {
-			if (!name.EndsWith(TEMP_SUFFIX) && !name.EndsWith(OLD_SUFFIX)) {
-				folders.Add(joinPath(root, name));
-			}
-		}
-	}
-	folders.Sort();
-
-	for (const wxString &folder : folders) {
-		RecoveryInfo info;
-		if (!readInfo(folder, info)) {
-			spdlog::warn("Autosave: ignoring {}, it has no readable {}", nstr(folder), nstr(INFO_FILE_NAME));
-			continue;
-		}
-		if (isOtherEditorRunning(info.processId)) {
-			continue;
-		}
-
-		const wxString copyFile = joinPath(folder, info.mapFile);
-		if (!wxFileExists(copyFile)) {
-			spdlog::warn("Autosave: ignoring {}, the map copy is missing", nstr(folder));
-			continue;
-		}
-
+	for (const auto &[folder, info] : copies) {
+		const wxString copyFile = AutosaveFolder::joinPath(folder, info.mapFile);
 		const wxString mapName = info.mapName.empty() ? info.mapFile : info.mapName;
 		const bool hasOriginal = !info.originalPath.empty() && wxFileExists(info.originalPath);
 
@@ -689,6 +614,7 @@ std::vector<wxString> AutosaveManager::OfferRecovery() {
 			}
 			Editor* editor = g_gui.GetCurrentEditor();
 			if (editor) {
+				RestoreSideFiles(editor->getMap(), info);
 				AutosaveState &state = editor->autosave;
 				state.folder = folder;
 				state.copiedRevision = editor->getMap().getChangeRevision();

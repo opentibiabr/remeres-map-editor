@@ -19,10 +19,18 @@
 #define RME_AUTOSAVE_H
 
 #include <memory>
+#include <string>
+#include <utility>
 #include <vector>
 
 class Editor;
+class Map;
 class wxTimer;
+
+namespace AutosaveFolder {
+	struct RecoveryInfo;
+	struct SideFile;
+}
 
 // Autosave bookkeeping kept by every editor
 struct AutosaveState {
@@ -48,7 +56,8 @@ struct AutosaveState {
 // them again after the editor stopped without closing the map.
 //
 // A copy lives in <local data directory>/autosave/<map name>-<hash>/ and holds
-// the map with its side files under their usual names plus recovery.ini.
+// the map with its side files under their base names plus recovery.ini, which
+// lists every file with its size (see autosave_folder.h).
 // It is written next to the folder first and swapped in afterwards, so a crash
 // while writing keeps the previous copy.
 class AutosaveManager {
@@ -84,6 +93,12 @@ private:
 	bool CanAutosaveNow() const;
 	bool ShouldAutosave(Editor &editor, int64_t now);
 	bool WriteCopy(Editor &editor, wxString &error);
+	// The map's side file names by kind, in the order recovery.ini lists them
+	static std::vector<std::pair<wxString, std::string*>> SideFileNames(Map &map);
+	// Lists the side files a copy of the map holds; fails when a name cannot be copied safely
+	static bool ListSideFiles(Map &map, const wxString &mapFile, std::vector<AutosaveFolder::SideFile> &files, wxString &error);
+	// Gives a recovered map its own side file names back and keeps the files it could not read
+	static void RestoreSideFiles(Map &map, const AutosaveFolder::RecoveryInfo &info);
 	wxString ChooseFolder(Editor &editor) const;
 
 	std::unique_ptr<wxTimer> timer;

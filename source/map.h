@@ -214,6 +214,7 @@ protected:
 	friend class IOMapOTBM;
 	friend class IOMapOTMM;
 	friend class Editor;
+	friend class AutosaveManager;
 
 public:
 	Waypoints waypoints;

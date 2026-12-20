@@ -197,6 +197,7 @@ target_sources(
           application.cpp
           artprovider.cpp
           autosave.cpp
+          autosave_folder.cpp
           basemap.cpp
           bitmap_to_map_window.cpp
           bitmap_to_map_converter.cpp
