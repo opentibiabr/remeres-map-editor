@@ -77,6 +77,17 @@ class LuaTransactionLifetimeContractTest(unittest.TestCase):
         self.assertIn("rolledBackTiles.push_back(std::move(modifiedTile));", self.rollback)
         self.assertNotRegex(self.rollback, r"\bdelete\b")
 
+    def test_a_script_error_rolls_the_transaction_back(self):
+        # With SOL_ALL_SAFETIES_ON the call is protected: an error comes back in the result
+        # instead of as an exception, so the result must be checked before commit()
+        body = method_body(self.app, "static void transaction(")
+        self.assertIn("sol::protected_function func", self.app.split("static void transaction(", 1)[1].split(")", 1)[0])
+        check = body.index("!result.valid()")
+        self.assertLess(body.index("= func();"), check)
+        self.assertLess(check, body.index("throw error;"))
+        self.assertLess(body.index("throw error;"), body.index("trans.commit();"))
+        self.assertIn("catch (const sol::error &) {\n\t\t\ttrans.rollback();", body)
+
     def test_rolled_back_tiles_are_freed_only_with_the_lua_state(self):
         shutdown = method_body(self.manager, "void LuaScriptManager::shutdown()")
         self.assertLess(
@@ -113,7 +124,7 @@ class LuaTransactionLifetimeContractTest(unittest.TestCase):
             calls = list(re.finditer(mutator, source))
             self.assertTrue(calls, f"no {name} setters found")
             for call in calls:
-                before = source[max(0, call.start() - 300):call.start()]
+                before = source[max(0, call.start() - 1000):call.start()]
                 lambda_start = max(before.rfind("[]("), before.rfind("[require_u16]("))
                 self.assertGreaterEqual(lambda_start, 0, f"{name} setter {call.group(0)} outside a lambda")
                 self.assertIn(

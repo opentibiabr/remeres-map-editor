@@ -411,7 +411,7 @@ namespace LuaAPI {
 	// gets from a tile inside the transaction function. An object fetched before
 	// app.transaction began has no known tile, so a change to it gets no undo step:
 	// fetch the objects to change inside the function.
-	static void transaction(const std::string &name, sol::function func) {
+	static void transaction(const std::string &name, sol::protected_function func) {
 		Editor* editor = g_gui.GetCurrentEditor();
 		if (!editor) {
 			throw sol::error("No map open");
@@ -421,7 +421,12 @@ namespace LuaAPI {
 
 		try {
 			trans.begin(editor);
-			func();
+			// A protected call reports a script error in its result instead of throwing.
+			// Rethrow it, so the error rolls the transaction back instead of committing half of it.
+			if (sol::protected_function_result result = func(); !result.valid()) {
+				sol::error error = result;
+				throw error;
+			}
 			trans.commit();
 			g_gui.RefreshView();
 		} catch (const sol::error &) {
