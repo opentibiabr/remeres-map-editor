@@ -4976,22 +4976,29 @@ bool IOMapOTBM::loadMap(Map &map, const FileName &filename) {
 		return false;
 	}
 
-	// Read auxilliary files
+	// Read auxilliary files. One that exists but could not be read keeps its name, so that saving the
+	// map leaves that file alone instead of pointing the map at a new, empty file with the default name.
+	const wxString mapFolder = filename.GetPath(wxPATH_GET_SEPARATOR | wxPATH_GET_VOLUME);
+	const auto useDefaultName = [&](std::string &name, const char* suffix) {
+		if (!isUnloadedFile(map, mapFolder + wxstr(name))) {
+			name = nstr(filename.GetName()) + suffix;
+		}
+	};
 	if (!loadHouses(map, filename)) {
 		warning("Failed to load houses.");
-		map.housefile = nstr(filename.GetName()) + "-house.xml";
+		useDefaultName(map.housefile, "-house.xml");
 	}
 	if (!loadZones(map, filename)) {
 		warning("Failed to load zones.");
-		map.zonefile = nstr(filename.GetName()) + "-zones.xml";
+		useDefaultName(map.zonefile, "-zones.xml");
 	}
 	if (!loadSpawnsMonster(map, filename)) {
 		warning("Failed to load monsters spawns.");
-		map.spawnmonsterfile = nstr(filename.GetName()) + "-monster.xml";
+		useDefaultName(map.spawnmonsterfile, "-monster.xml");
 	}
 	if (!loadSpawnsNpc(map, filename)) {
 		warning("Failed to load npcs spawns.");
-		map.spawnnpcfile = nstr(filename.GetName()) + "-npc.xml";
+		useDefaultName(map.spawnnpcfile, "-npc.xml");
 	}
 	return true;
 }
@@ -5355,6 +5362,39 @@ bool IOMapOTBM::loadMap(Map &map, NodeFileReadHandle &f) {
 	return true;
 }
 
+void IOMapOTBM::rememberUnloadedFile(Map &map, const FileName &filename, const pugi::xml_parse_result &result) {
+	// A file without any element holds nothing that a save could lose
+	if (result.status == pugi::status_no_document_element) {
+		return;
+	}
+	map.unloadedFiles.push_back(filename);
+	warnings.push_back(filename.GetFullName() + " could not be read. Saving this map keeps the file as it is.");
+}
+
+bool IOMapOTBM::isUnloadedFile(const Map &map, const wxString &filepath) const {
+	const FileName target(filepath);
+	return std::ranges::any_of(map.unloadedFiles, [&target](const FileName &file) { return file.SameAs(target); });
+}
+
+bool IOMapOTBM::keepUnloadedFile(const Map &map, const wxString &filepath) {
+	if (!isUnloadedFile(map, filepath)) {
+		return false;
+	}
+
+	// Editor::saveMap moves the old file aside before saving, so put it back as it was. It is copied, not
+	// renamed: the backup stays where the crash recovery in .saving.txt expects it until the save finishes.
+	const wxString name = FileName(filepath).GetFullName();
+	if (const wxString backupPath = filepath + "~"; !wxFileExists(filepath) && wxFileExists(backupPath)) {
+		if (!wxCopyFile(backupPath, filepath, false)) {
+			// Editor::saveMap keeps a backup whose file is missing, so the only copy is not deleted
+			warnings.push_back(name + " could not be restored; the previous version is kept as " + FileName(backupPath).GetFullName() + ".");
+			return true;
+		}
+	}
+	warnings.push_back(name + " was not saved: it could not be read when the map was opened, so the file was kept as it is.");
+	return true;
+}
+
 bool IOMapOTBM::loadSpawnsMonster(Map &map, const FileName &dir) {
 	std::string fn = (const char*)(dir.GetPath(wxPATH_GET_SEPARATOR | wxPATH_GET_VOLUME).mb_str(wxConvUTF8));
 	fn += map.spawnmonsterfile;
@@ -5365,11 +5405,12 @@ bool IOMapOTBM::loadSpawnsMonster(Map &map, const FileName &dir) {
 	}
 
 	pugi::xml_document doc;
-	pugi::xml_parse_result result = doc.load_file(fn.c_str());
-	if (!result) {
-		return false;
+	const pugi::xml_parse_result result = loadXmlFile(doc, filename.GetFullPath());
+	if (result && loadSpawnsMonster(map, doc)) {
+		return true;
 	}
-	return loadSpawnsMonster(map, doc);
+	rememberUnloadedFile(map, filename, result);
+	return false;
 }
 
 bool IOMapOTBM::loadSpawnsMonster(Map &map, pugi::xml_document &doc) {
@@ -5431,7 +5472,7 @@ bool IOMapOTBM::loadSpawnsMonster(Map &map, pugi::xml_document &doc) {
 				break;
 			}
 
-			uint16_t spawntime = monsterNode.attribute("spawntime").as_uint(0);
+			int32_t spawntime = monsterNode.attribute("spawntime").as_int(0);
 			if (spawntime == 0) {
 				spawntime = g_settings.getInteger(Config::DEFAULT_SPAWN_MONSTER_TIME);
 			}
@@ -5533,11 +5574,12 @@ bool IOMapOTBM::loadHouses(Map &map, const FileName &dir) {
 	}
 
 	pugi::xml_document doc;
-	pugi::xml_parse_result result = doc.load_file(fn.c_str());
-	if (!result) {
-		return false;
+	const pugi::xml_parse_result result = loadXmlFile(doc, filename.GetFullPath());
+	if (result && loadHouses(map, doc)) {
+		return true;
 	}
-	return loadHouses(map, doc);
+	rememberUnloadedFile(map, filename, result);
+	return false;
 }
 
 bool IOMapOTBM::loadHouses(Map &map, pugi::xml_document &doc) {
@@ -5619,11 +5661,12 @@ bool IOMapOTBM::loadZones(Map &map, const FileName &dir) {
 	}
 
 	pugi::xml_document doc;
-	pugi::xml_parse_result result = doc.load_file(fn.c_str());
-	if (!result) {
-		return false;
+	const pugi::xml_parse_result result = loadXmlFile(doc, filename.GetFullPath());
+	if (result && loadZones(map, doc)) {
+		return true;
 	}
-	return loadZones(map, doc);
+	rememberUnloadedFile(map, filename, result);
+	return false;
 }
 
 bool IOMapOTBM::loadZones(Map &map, pugi::xml_document &doc) {
@@ -5656,11 +5699,12 @@ bool IOMapOTBM::loadSpawnsNpc(Map &map, const FileName &dir) {
 	}
 
 	pugi::xml_document doc;
-	pugi::xml_parse_result result = doc.load_file(fn.c_str());
-	if (!result) {
-		return false;
+	const pugi::xml_parse_result result = loadXmlFile(doc, filename.GetFullPath());
+	if (result && loadSpawnsNpc(map, doc)) {
+		return true;
 	}
-	return loadSpawnsNpc(map, doc);
+	rememberUnloadedFile(map, filename, result);
+	return false;
 }
 
 bool IOMapOTBM::loadSpawnsNpc(Map &map, pugi::xml_document &doc) {
@@ -6038,6 +6082,9 @@ bool IOMapOTBM::saveMap(Map &map, NodeFileWriteHandle &f) {
 bool IOMapOTBM::saveSpawns(Map &map, const FileName &dir) {
 	wxString filepath = dir.GetPath(wxPATH_GET_SEPARATOR | wxPATH_GET_VOLUME);
 	filepath += wxString(map.spawnmonsterfile.c_str(), wxConvUTF8);
+	if (keepUnloadedFile(map, filepath)) {
+		return true;
+	}
 
 	// Create the XML file
 	pugi::xml_document doc;
@@ -6112,6 +6159,9 @@ bool IOMapOTBM::saveSpawns(Map &map, pugi::xml_document &doc) {
 bool IOMapOTBM::saveHouses(Map &map, const FileName &dir) {
 	wxString filepath = dir.GetPath(wxPATH_GET_SEPARATOR | wxPATH_GET_VOLUME);
 	filepath += wxString(map.housefile.c_str(), wxConvUTF8);
+	if (keepUnloadedFile(map, filepath)) {
+		return true;
+	}
 
 	// Create the XML file
 	pugi::xml_document doc;
@@ -7087,6 +7137,9 @@ bool IOMapOTBM::saveCyclopediaMapData(Map &map, const FileName &dir, const Cyclo
 bool IOMapOTBM::saveZones(Map &map, const FileName &dir) {
 	wxString filepath = dir.GetPath(wxPATH_GET_SEPARATOR | wxPATH_GET_VOLUME);
 	filepath += wxString(map.zonefile.c_str(), wxConvUTF8);
+	if (keepUnloadedFile(map, filepath)) {
+		return true;
+	}
 
 	// Create the XML file
 	pugi::xml_document doc;
@@ -7120,6 +7173,9 @@ bool IOMapOTBM::saveZones(Map &map, pugi::xml_document &doc) {
 bool IOMapOTBM::saveSpawnsNpc(Map &map, const FileName &dir) {
 	wxString filepath = dir.GetPath(wxPATH_GET_SEPARATOR | wxPATH_GET_VOLUME);
 	filepath += wxString(map.spawnnpcfile.c_str(), wxConvUTF8);
+	if (keepUnloadedFile(map, filepath)) {
+		return true;
+	}
 
 	// Create the XML file
 	pugi::xml_document doc;

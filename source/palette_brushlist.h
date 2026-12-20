@@ -21,6 +21,8 @@
 #include "main.h"
 #include "palette_common.h"
 
+#include <wx/vscroll.h>
+
 enum BrushListType {
 	BRUSHLIST_LARGE_ICONS,
 	BRUSHLIST_SMALL_ICONS,
@@ -50,26 +52,11 @@ public:
 	// Returns the currently selected brush (First brush if panel is not loaded)
 	virtual Brush* GetSelectedBrush() const = 0;
 	// Select the brush in the parameter, this only changes the look of the panel
-	virtual bool SelectPaginatedBrush(const Brush* brush, BrushPalettePanel* brushPalettePanel) = 0;
 	virtual bool SelectBrush(const Brush* brush) = 0;
-
-	virtual bool NextPage() = 0;
-	virtual bool SetPage(int page) = 0;
-	virtual bool PreviousPage() = 0;
-
-	virtual int GetCurrentPage() {
-		return currentPage;
-	}
-
-	virtual int GetTotalPages() {
-		return totalPages;
-	}
 
 protected:
 	const TilesetCategory* const tileset;
 	bool loaded = false;
-	int currentPage = 1;
-	int totalPages = 1;
 };
 
 class BrushListBox : public wxVListBox, public BrushBoxInterface {
@@ -86,20 +73,7 @@ public:
 	// Returns the currently selected brush (First brush if panel is not loaded)
 	Brush* GetSelectedBrush() const;
 	// Select the brush in the parameter, this only changes the look of the panel
-	bool SelectPaginatedBrush(const Brush* whatBrush, BrushPalettePanel* brushPalettePanel) noexcept override;
 	bool SelectBrush(const Brush* whatBrush) override;
-
-	bool NextPage() override {
-		return false;
-	};
-
-	bool SetPage(int page) override {
-		return false;
-	};
-
-	bool PreviousPage() override {
-		return false;
-	};
 
 	// Event handlers
 	void OnDrawItem(wxDC &dc, const wxRect &rect, size_t index) const override;
@@ -110,7 +84,10 @@ public:
 	DECLARE_EVENT_TABLE();
 };
 
-class BrushIconBox : public wxScrolledWindow, public BrushBoxInterface {
+// Small and large icons: one scrolling grid that draws only the rows on
+// screen, so a tileset of any size needs a single window. The number of
+// columns follows the panel's width.
+class BrushIconBox : public wxVScrolledWindow, public BrushBoxInterface {
 public:
 	BrushIconBox(wxWindow* parent, const TilesetCategory* tileset, RenderSize renderSize);
 	~BrushIconBox() = default;
@@ -119,41 +96,39 @@ public:
 		return this;
 	}
 
-	// Scrolls the window to the position of the named brush button
-	void EnsureVisible(const BrushButton* brushButto);
-
-	bool LoadContentByPage(int page = 1);
-
 	// Select the first brush
 	void SelectFirstBrush();
 	// Returns the currently selected brush (First brush if panel is not loaded)
 	Brush* GetSelectedBrush() const;
 	// Select the brush in the parameter, this only changes the look of the panel
-	bool SelectPaginatedBrush(const Brush* whatBrush, BrushPalettePanel* brushPalettePanel) override;
 	bool SelectBrush(const Brush* whatBrush) override;
 
-	bool NextPage() override;
-	bool SetPage(int page) override;
-	bool PreviousPage() override;
-
-	// Event handling...
-	void OnClickBrushButton(wxCommandEvent &event);
+protected:
+	wxCoord OnGetRowHeight(size_t row) const override;
+	wxSize DoGetBestClientSize() const override;
 
 private:
-	// Used internally to select a button.
-	void Select(BrushButton* brushButton);
-	// Used internally to deselect a button before selecting a new one.
-	void Deselect();
+	void OnPaint(wxPaintEvent &event);
+	void OnSize(wxSizeEvent &event);
+	void OnLeftDown(wxMouseEvent &event);
+	void OnMotion(wxMouseEvent &event);
+	void OnLeaveWindow(wxMouseEvent &event);
+	void OnKey(wxKeyEvent &event);
 
-	int width = 0;
-	int height = 0;
+	// Brush index under a point in client coordinates, or -1
+	int HitTest(const wxPoint &point) const;
+	// Recounts columns and rows for the current width; returns true if the column count changed
+	bool UpdateLayout();
+	void ScrollIntoView(int index);
+	void DrawCell(wxDC &dc, int index, int x, int y) const;
 
-	BrushButton* selectedButton = nullptr;
-	std::vector<BrushButton*> brushButtons;
 	RenderSize iconSize;
-
-	wxBoxSizer* stacksizer = nullptr;
-	std::vector<const wxBoxSizer*> rowsizers;
+	int cellSize;
+	int columns = 1;
+	int selectedIndex = -1;
+	int tooltipIndex = -1;
+	// A brush selected while the grid was hidden is scrolled to when it is first drawn
+	bool scrollToSelectionPending = false;
 
 	DECLARE_EVENT_TABLE();
 };
@@ -213,10 +188,8 @@ protected:
 class BrushPalettePanel : public PalettePanel {
 public:
 	BrushPalettePanel(wxWindow* parent, const TilesetContainer &tilesets, TilesetCategoryType category, wxWindowID id = wxID_ANY);
-	~BrushPalettePanel();
+	~BrushPalettePanel() = default;
 
-	void RemovePagination();
-	void AddPagination();
 	void AddTilesetEditor();
 
 	// Interface
@@ -250,28 +223,10 @@ public:
 	void OnClickAddTileset(wxCommandEvent &WXUNUSED(event));
 	void OnClickAddItemToTileset(wxCommandEvent &WXUNUSED(event));
 
-	void OnSetFocus(wxFocusEvent &event);
-	void OnKillFocus(wxFocusEvent &event);
-
-	void OnPageUpdate(BrushBoxInterface* brushbox, int page);
-	void OnSetPage(wxCommandEvent &WXUNUSED(event));
-	void OnNextPage(wxCommandEvent &WXUNUSED(event));
-	void OnPreviousPage(wxCommandEvent &WXUNUSED(event));
-
-	void EnableNextPage(bool enable = true);
-	void EnablePreviousPage(bool enable = true);
-	void SetPageInfo(const wxString &text);
-	void SetCurrentPage(const wxString &text);
-
 protected:
 	wxSizer* sizer = newd wxBoxSizer(wxVERTICAL);
-	wxSizer* pageInfoSizer = newd wxFlexGridSizer(7, 1, 1);
 	PaletteType paletteType;
 	wxChoicebook* choicebook = nullptr;
-	wxButton* nextPageButton = nullptr;
-	wxButton* previousPageButton = nullptr;
-	wxTextCtrl* currentPageCtrl = nullptr;
-	wxStaticText* pageInfo = nullptr;
 	BrushSizePanel* sizePanel = nullptr;
 	std::map<wxWindow*, Brush*> rememberedBrushes;
 

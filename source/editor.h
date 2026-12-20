@@ -189,10 +189,4 @@ inline void Editor::undraw(const PositionVector &todraw, PositionVector &toborde
 	drawInternal(todraw, toborder, alt, false);
 }
 
-inline void Editor::ensureBackupDirectoryExists(const std::string &backup_path) {
-	if (!std::filesystem::exists(backup_path)) {
-		std::filesystem::create_directory(backup_path);
-	}
-}
-
 #endif

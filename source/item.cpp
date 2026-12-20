@@ -73,7 +73,9 @@ Item* Item::Create(uint16_t id, const ItemType &type, uint16_t subtype /*= 0xFFF
 		return newd Item(id, subtype, false);
 	}
 
-	if (!type.sprite) {
+	// Metaitems have no picture but still have to exist: wall brushes use them as
+	// invisible posts (steel bars, steel rebar), and they are never drawn or saved
+	if (!type.sprite && !type.isMetaItem()) {
 		return nullptr;
 	}
 

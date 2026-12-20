@@ -736,7 +736,7 @@ bool ItemDatabase::loadItemFromGameXml(pugi::xml_node itemNode, uint16_t id) {
 
 bool ItemDatabase::loadFromGameXml(const FileName &identifier, wxString &error, wxArrayString &warnings) {
 	pugi::xml_document doc;
-	const auto result = doc.load_file(identifier.GetFullPath().mb_str());
+	const auto result = loadXmlFile(doc, identifier.GetFullPath());
 	if (!result) {
 		error = "Could not load items.xml (Syntax error?)";
 		return false;

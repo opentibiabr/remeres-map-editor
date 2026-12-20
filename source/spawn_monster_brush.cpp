@@ -75,7 +75,7 @@ void SpawnMonsterBrush::drawSpawn(BaseMap* map, Tile* tile, int size, const std:
 
 	size = std::max(1, size);
 	const auto side = size * 2 + 1;
-	uint16_t spawnTime = g_settings.getInteger(Config::DEFAULT_SPAWN_MONSTER_TIME);
+	int spawnTime = g_settings.getInteger(Config::DEFAULT_SPAWN_MONSTER_TIME);
 	int density = g_settings.getInteger(Config::SPAWN_MONSTER_DENSITY);
 
 	tile->spawnMonster = newd SpawnMonster(size);
@@ -110,7 +110,7 @@ void SpawnMonsterBrush::drawSpawn(BaseMap* map, Tile* tile, int size, const std:
 
 		if (tileSpawn) {
 			auto monsterBrush = monsters[uniform_random(static_cast<int32_t>(monsters.size()) - 1)];
-			monsterBrush->drawMonster(map, tileSpawn, &spawnTime);
+			monsterBrush->drawMonster(map, tileSpawn, spawnTime);
 		}
 	}
 }

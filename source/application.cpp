@@ -40,6 +40,8 @@
 
 #include "../brushes/icon/rme_icon.xpm"
 
+#include <wx/sysopt.h>
+
 BEGIN_EVENT_TABLE(MainFrame, wxFrame)
 EVT_CLOSE(MainFrame::OnExit)
 
@@ -107,6 +109,15 @@ bool Application::OnInit() {
 
 	mt_seed(time(nullptr));
 	srand(time(nullptr));
+
+#if defined(wxHAS_EGL) && defined(wxHAS_GLX)
+	// Under X11, wx defaults to EGL, which fails to create a window surface
+	// with some drivers (NVIDIA). GLX is the established X11 path. Wayland
+	// always uses EGL. Setting wx_opengl_egl in the environment overrides this.
+	if (!wxSystemOptions::HasOption("opengl.egl")) {
+		wxGLCanvas::PreferGLX();
+	}
+#endif
 
 	// Discover data directory
 	g_gui.discoverDataDirectory("clients.xml");
@@ -712,7 +723,15 @@ void MainFrame::PrepareDC(wxDC &dc) {
 #ifdef RME_CMAKE_BUILD
 // CMake builds use the console subsystem, so provide main without letting
 // wxIMPLEMENT_APP generate a second wx entrypoint.
+	#ifdef _MSC_VER
+// wmain gets the command line as wide text. A narrow argv holds it in the ANSI code page,
+// which loses characters such as "ł" or "Д" from the path of the map to open.
+int wmain(int argc, wchar_t** argv) {
+	return wxEntry(argc, argv);
+}
+	#else
 int main(int argc, char** argv) {
 	return wxEntry(argc, argv);
 }
+	#endif
 #endif
