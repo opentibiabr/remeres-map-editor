@@ -93,7 +93,7 @@ void SpawnMonsterBrush::drawSpawn(BaseMap* map, Tile* tile, int size, const std:
 	}
 
 	auto toSpawn = (int)std::ceil((side * side) * (density / 100.0));
-	for (int i = 0; i < toSpawn && !positions.empty(); ++i) {
+	for (int i = 0; i < toSpawn; ++i) {
 		Tile* tileSpawn = nullptr;
 		while (!tileSpawn && !positions.empty()) {
 			const auto index = static_cast<size_t>(uniform_random(static_cast<int32_t>(positions.size()) - 1));
@@ -108,9 +108,11 @@ void SpawnMonsterBrush::drawSpawn(BaseMap* map, Tile* tile, int size, const std:
 			}
 		}
 
-		if (tileSpawn) {
-			auto monsterBrush = monsters[uniform_random(static_cast<int32_t>(monsters.size()) - 1)];
-			monsterBrush->drawMonster(map, tileSpawn, spawnTime);
+		if (!tileSpawn) {
+			break;
 		}
+
+		auto monsterBrush = monsters[uniform_random(static_cast<int32_t>(monsters.size()) - 1)];
+		monsterBrush->drawMonster(map, tileSpawn, spawnTime);
 	}
 }
