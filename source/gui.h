@@ -136,6 +136,7 @@ public: // dtor and ctor
 	~GUI();
 
 private:
+	bool batch_mode = false;
 	GUI(const GUI &g_gui); // Don't copy me
 	GUI &operator=(const GUI &g_gui); // Don't assign me
 	bool operator==(const GUI &g_gui); // Don't compare me
@@ -230,6 +231,14 @@ public:
 	void SetStatusText(wxString text);
 	bool IsAsyncSqliteBootstrapRunning() const;
 	void StartAsyncSqliteBootstrapImport();
+
+	// Command-line runs answer prompts without showing them and write the text to the log instead.
+	void SetBatchMode(bool enabled) noexcept {
+		batch_mode = enabled;
+	}
+	bool IsBatchMode() const noexcept {
+		return batch_mode;
+	}
 
 	long PopupDialog(wxWindow* parent, wxString title, wxString text, long style, wxString configsavename = wxEmptyString, uint32_t configsavevalue = 0);
 	long PopupDialog(wxString title, wxString text, long style, wxString configsavename = wxEmptyString, uint32_t configsavevalue = 0);

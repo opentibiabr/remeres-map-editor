@@ -51,6 +51,14 @@ private:
 	wxString m_file_to_open;
 	bool ParseCommandLineMap(wxString &fileName);
 
+	// --export-cyclopedia <assets dir> <map.otbm> [--assets <client dir>] [--import <map.otbm>]...
+	void ParseBatchExportArguments();
+	int RunCyclopediaBatchExport();
+	wxString m_export_directory;
+	wxString m_export_assets;
+	wxString m_export_map;
+	wxArrayString m_export_imports;
+
 	virtual void OnFatalException();
 
 #ifdef _USE_PROCESS_COM
