@@ -399,16 +399,22 @@ bool Editor::saveMap(FileName filename, bool showdialog) {
 		}
 	}
 
-	// A file that failed to save gets its previous version back: the temporary backup is removed below
-	// when automatic backups are disabled, and the old content must outlive the failed write
-	const auto restoreFailed = [&](const std::string &file, const std::string &backup) {
+	// A file that failed to save gets its previous version back. The backup is moved, not copied, so this
+	// works on a full disk too, and its name is cleared so the cleanup below leaves it alone.
+	std::vector<std::string> kept_backups;
+	const auto restoreFailed = [&](const std::string &file, std::string &backup) {
 		if (backup.empty() || std::find(unsaved_files.begin(), unsaved_files.end(), file) == unsaved_files.end()) {
 			return;
 		}
 		const wxString target = wxstr(map_path + file);
-		if (!wxCopyFile(wxstr(backup), target, true)) {
-			spdlog::error("Could not restore {} from {}", nstr(target), backup);
+		if (!wxRenameFile(wxstr(backup), target, true)) {
+			// Give the last good copy a name of its own: the next save deletes the "~" file
+			const std::string kept = backup + "." + std::to_string(time(nullptr));
+			const bool renamed = wxRenameFile(wxstr(backup), wxstr(kept), false);
+			kept_backups.push_back(renamed ? kept : backup);
+			spdlog::error("Could not restore {}, its previous version is in {}", nstr(target), kept_backups.back());
 		}
+		backup.clear();
 	};
 	restoreFailed(map.housefile, backup_house);
 	restoreFailed(map.spawnmonsterfile, backup_spawn);
@@ -484,6 +490,13 @@ bool Editor::saveMap(FileName filename, bool showdialog) {
 		for (const auto &file : unsaved_files) {
 			text << "\n"
 				 << wxstr(file);
+		}
+		if (!kept_backups.empty()) {
+			text << "\n\nThe previous version could not be put back and was kept in:\n";
+			for (const auto &file : kept_backups) {
+				text << "\n"
+					 << wxstr(file);
+			}
 		}
 		g_gui.PopupDialog("Save incomplete", text, wxOK | wxICON_WARNING);
 		return false;
