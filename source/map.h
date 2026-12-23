@@ -63,6 +63,16 @@ public:
 	bool setHistoryChanged(bool differs_from_save);
 	// Clears any changes
 	bool clearChanges();
+	// Counts a change for autosave; doChange calls it, and so do new, undone and redone history steps
+	void countChange();
+	// Increases with every change, also after the first one
+	uint64_t getChangeRevision() const noexcept {
+		return change_revision;
+	}
+	// Steady clock time of the latest change, in milliseconds
+	int64_t getLastChangeTime() const noexcept {
+		return last_change_time;
+	}
 
 	// Errors/warnings
 	bool hasWarnings() const {
@@ -197,11 +207,14 @@ protected:
 
 	bool has_changed; // If the map has changed
 	bool changed_outside_undo; // If the map has changed in a way undo cannot take back
+	uint64_t change_revision = 0; // Counts every change, used by autosave
+	int64_t last_change_time = 0; // Steady clock milliseconds of the latest change
 	bool unnamed; // If the map has yet to receive a name
 
 	friend class IOMapOTBM;
 	friend class IOMapOTMM;
 	friend class Editor;
+	friend class AutosaveManager;
 
 public:
 	Waypoints waypoints;

@@ -555,6 +555,11 @@ void ActionQueue::addBatch(BatchAction* batch, int stacking_delay) {
 		return;
 	}
 
+	// Undo can take this change back, so it does not go through doChange, but autosave counts it
+	if (batch->isNoSelection()) {
+		editor.getMap().countChange();
+	}
+
 	if (current != actions.size()) {
 		// The redo steps are deleted. When the save point is among them it stays reachable
 		// only if the history is at it already (just selection steps in between).
@@ -657,6 +662,9 @@ bool ActionQueue::undo() {
 			batch->undo();
 		}
 
+		if (batch && batch->isNoSelection()) {
+			editor.getMap().countChange();
+		}
 		updateMapChanged();
 		return true;
 	}
@@ -671,6 +679,9 @@ bool ActionQueue::redo() {
 		}
 		current++;
 
+		if (batch && batch->isNoSelection()) {
+			editor.getMap().countChange();
+		}
 		updateMapChanged();
 		return true;
 	}
