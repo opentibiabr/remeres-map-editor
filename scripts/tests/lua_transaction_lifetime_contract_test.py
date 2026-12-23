@@ -105,6 +105,15 @@ class LuaTransactionLifetimeContractTest(unittest.TestCase):
         self.assertIn("transaction.markTileModified(tile);", mark)
         self.assertIn("editor->getMap().markChanged();", mark)
 
+    def test_an_object_without_a_known_tile_still_marks_the_map(self):
+        # Inside a transaction, an object fetched before it began gets no undo step, but the
+        # change must still leave the map unsaved, as it does outside a transaction
+        mark = method_body(self.app, "void markObjectKeyForUndo(std::uintptr_t object)")
+        inside = method_body(mark, "if (transaction.isActive())")
+        self.assertIn("transaction.markTileModified(tile);", inside)
+        self.assertLess(inside.index("transaction.markTileModified(tile);"), inside.index("markChanged();"))
+        self.assertIn("} else if (Editor* editor = g_gui.GetCurrentEditor()) {", inside)
+
     def test_object_keys_are_addresses_not_void_pointers(self):
         self.assertIn("std::unordered_map<std::uintptr_t, Position> objectTiles;", self.app)
         self.assertNotRegex(self.api + self.app, r"const void\* object")

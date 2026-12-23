@@ -251,9 +251,12 @@ namespace LuaAPI {
 	void markObjectKeyForUndo(std::uintptr_t object) {
 		LuaTransaction &transaction = LuaTransaction::getInstance();
 		if (transaction.isActive()) {
-			// An object the script got before the transaction began has no known tile
+			// An object the script got before the transaction began has no known tile: the change gets no
+			// undo step, but the map still has unsaved changes
 			if (Tile* tile = transaction.tileOfObject(object)) {
 				transaction.markTileModified(tile);
+			} else if (Editor* editor = g_gui.GetCurrentEditor()) {
+				editor->getMap().markChanged();
 			}
 		} else if (Editor* editor = g_gui.GetCurrentEditor()) {
 			// Outside app.transaction the edit cannot be undone, but the map still has unsaved changes
