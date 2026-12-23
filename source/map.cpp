@@ -22,6 +22,8 @@
 
 #include "client_assets.h"
 
+#include <chrono>
+
 Map::Map() :
 	BaseMap(),
 	width(512),
@@ -355,7 +357,13 @@ bool Map::doChange() {
 	bool doupdate = !has_changed;
 	has_changed = true;
 	changed_outside_undo = true;
+	countChange();
 	return doupdate;
+}
+
+void Map::countChange() {
+	++change_revision;
+	last_change_time = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 void Map::markChanged() {
