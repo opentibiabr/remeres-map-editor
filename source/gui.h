@@ -234,6 +234,14 @@ public:
 	bool IsAsyncSqliteBootstrapRunning() const;
 	void StartAsyncSqliteBootstrapImport();
 
+	// A headless run (command-line export) logs dialogs instead of waiting for an answer: questions
+	// get "No", messages "OK", and list dialogs only log their lines
+	void SetHeadless(bool value) {
+		headless = value;
+	}
+	bool IsHeadless() const {
+		return headless;
+	}
 	long PopupDialog(wxWindow* parent, wxString title, wxString text, long style, wxString configsavename = wxEmptyString, uint32_t configsavevalue = 0);
 	long PopupDialog(wxString title, wxString text, long style, wxString configsavename = wxEmptyString, uint32_t configsavevalue = 0);
 
@@ -436,6 +444,7 @@ protected:
 	//=========================================================================
 public:
 	wxString m_dataDirectory;
+	bool headless = false;
 	wxAuiManager* aui_manager;
 	MapTabbook* tabbook;
 	MainFrame* root; // The main frame

@@ -2009,6 +2009,11 @@ long GUI::PopupDialog(wxWindow* parent, wxString title, wxString text, long styl
 		return wxID_ANY;
 	}
 
+	if (headless) {
+		spdlog::warn("[{}] {}", nstr(title), nstr(text));
+		return (style & (wxYES_NO | wxCANCEL)) ? wxID_NO : wxID_OK;
+	}
+
 	wxMessageDialog dlg(parent, text, title, style);
 	return dlg.ShowModal();
 }
@@ -2019,6 +2024,13 @@ long GUI::PopupDialog(wxString title, wxString text, long style, wxString config
 
 void GUI::ListDialog(wxWindow* parent, wxString title, const wxArrayString &param_items) {
 	if (param_items.empty()) {
+		return;
+	}
+
+	if (headless) {
+		for (const wxString &item : param_items) {
+			spdlog::warn("[{}] {}", nstr(title), nstr(item));
+		}
 		return;
 	}
 
@@ -2057,6 +2069,10 @@ void GUI::ListDialog(wxWindow* parent, wxString title, const wxArrayString &para
 }
 
 void GUI::ShowTextBox(wxWindow* parent, wxString title, wxString content) {
+	if (headless) {
+		spdlog::warn("[{}] {}", nstr(title), nstr(content));
+		return;
+	}
 	wxDialog* dlg = newd wxDialog(parent, wxID_ANY, title, wxDefaultPosition, wxDefaultSize, wxRESIZE_BORDER | wxCAPTION | wxCLOSE_BOX);
 	wxSizer* topsizer = newd wxBoxSizer(wxVERTICAL);
 	wxTextCtrl* text_field = newd wxTextCtrl(dlg, wxID_ANY, content, wxDefaultPosition, wxDefaultSize, wxTE_MULTILINE | wxTE_READONLY);

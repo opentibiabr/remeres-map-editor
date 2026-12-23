@@ -32,6 +32,7 @@
 
 #include "materials.h"
 #include "map.h"
+#include "iomap_otbm.h"
 #include "complexitem.h"
 #include "creature_directories.h"
 #include "monster.h"
@@ -42,6 +43,7 @@
 #include "../brushes/icon/rme_icon.xpm"
 
 #include <wx/sysopt.h>
+#include <wx/tokenzr.h>
 
 BEGIN_EVENT_TABLE(MainFrame, wxFrame)
 EVT_CLOSE(MainFrame::OnExit)
@@ -127,6 +129,12 @@ bool Application::OnInit() {
 	wxAppConsole::SetInstance(this);
 	wxArtProvider::Push(new ArtProvider());
 
+	// A headless export runs in its own process: no IPC hand-off, no welcome dialog
+	if (!ParseCommandLineExport()) {
+		return false;
+	}
+	g_gui.SetHeadless(m_cli_export);
+
 	// Load some internal stuff
 	g_settings.load();
 	g_gui.LoadHotkeys();
@@ -134,7 +142,7 @@ bool Application::OnInit() {
 
 #ifdef _USE_PROCESS_COM
 	m_single_instance_checker = newd wxSingleInstanceChecker; // Instance checker has to stay alive throughout the applications lifetime
-	if (g_settings.getInteger(Config::ONLY_ONE_INSTANCE) && m_single_instance_checker->IsAnotherRunning()) {
+	if (!m_cli_export && g_settings.getInteger(Config::ONLY_ONE_INSTANCE) && m_single_instance_checker->IsAnotherRunning()) {
 		RMEProcessClient client;
 		wxConnectionBase* connection = client.MakeConnection("localhost", "rme_host", "rme_talk");
 		if (connection) {
@@ -168,8 +176,10 @@ bool Application::OnInit() {
 	// wxHandleFatalExceptions(true);
 #endif
 
-	m_file_to_open = wxEmptyString;
-	ParseCommandLineMap(m_file_to_open);
+	if (!m_cli_export) {
+		m_file_to_open = wxEmptyString;
+		ParseCommandLineMap(m_file_to_open);
+	}
 
 	g_gui.root = newd MainFrame(__W_RME_APPLICATION_NAME__, wxDefaultPosition, wxSize(700, 500));
 	SetTopWindow(g_gui.root);
@@ -190,7 +200,9 @@ bool Application::OnInit() {
 	wxIcon icon(rme_icon);
 	g_gui.root->SetIcon(icon);
 
-	if (g_settings.getInteger(Config::WELCOME_DIALOG) == 1 && m_file_to_open == wxEmptyString) {
+	if (m_cli_export) {
+		// The export closes the editor when it finishes; keep the main window hidden
+	} else if (g_settings.getInteger(Config::WELCOME_DIALOG) == 1 && m_file_to_open == wxEmptyString) {
 		g_gui.ShowWelcomeDialog(icon);
 	} else {
 		g_gui.root->Show();
@@ -200,7 +212,9 @@ bool Application::OnInit() {
 	wxIdleEvent::SetMode(wxIDLE_PROCESS_SPECIFIED);
 
 	// Periodic recovery copies of maps with unsaved changes
-	g_autosave.Start();
+	if (!m_cli_export) {
+		g_autosave.Start();
+	}
 
 	// Goto RME website?
 	if (g_settings.getInteger(Config::GOTO_WEBSITE_ON_BOOT) == 1) {
@@ -230,9 +244,10 @@ bool Application::OnInit() {
 	}
 #endif
 
+	// A headless export must not consume the crash-recovery marker of an editor that is saving
 	FileName save_failed_file = GUI::GetLocalDataDirectory();
 	save_failed_file.SetName(".saving.txt");
-	if (save_failed_file.FileExists()) {
+	if (!m_cli_export && save_failed_file.FileExists()) {
 		std::ifstream f(nstr(save_failed_file.GetFullPath()).c_str(), std::ios::in);
 
 		std::string backup_otbm, backup_house, backup_spawn, backup_spawn_npc;
@@ -298,6 +313,11 @@ void Application::OnEventLoopEnter(wxEventLoopBase* loop) {
 	}
 	m_startup = false;
 
+	if (m_cli_export) {
+		RunCommandLineExport();
+		return;
+	}
+
 	// Offer the autosave copies of maps that were not closed last time
 	bool file_opened = false;
 	for (const wxString &recovered : g_autosave.OfferRecovery()) {
@@ -354,6 +374,109 @@ void Application::ShutdownServices() {
 
 void Application::OnFatalException() {
 	////
+}
+
+int Application::OnRun() {
+	const int result = wxApp::OnRun();
+	return m_cli_export ? m_cli_exit_code : result;
+}
+
+bool Application::ParseCommandLineExport() {
+	const auto usage = [] {
+		spdlog::error("Usage: --export-static-houses <output dir> [--houses \"Name A,Name B\"] <map.otbm>");
+		return false;
+	};
+
+	bool requested = false;
+	bool housesGiven = false;
+	bool missingValue = false;
+	wxString unknownOption;
+	wxString map;
+	for (int i = 1; i < argc; ++i) {
+		const wxString arg = argv[i];
+		if (arg == "--export-static-houses" || arg == "--houses") {
+			requested = true;
+			if (i + 1 >= argc) {
+				missingValue = true;
+				continue;
+			}
+			const wxString value = argv[++i];
+			if (arg == "--export-static-houses") {
+				m_cli_export_dir = value;
+				continue;
+			}
+			housesGiven = true;
+			wxStringTokenizer tokenizer(value, ",;", wxTOKEN_STRTOK);
+			while (tokenizer.HasMoreTokens()) {
+				wxString name = tokenizer.GetNextToken();
+				name.Trim(true);
+				name.Trim(false);
+				if (!name.empty()) {
+					m_cli_export_houses.emplace_back(nstr(name));
+				}
+			}
+		} else if (arg.StartsWith("--")) {
+			unknownOption = arg;
+		} else {
+			map = arg;
+		}
+	}
+
+	if (!requested) {
+		return true;
+	}
+
+	if (!unknownOption.empty()) {
+		spdlog::error("Unknown option: {}", nstr(unknownOption));
+		return usage();
+	}
+	if (missingValue || map.empty() || m_cli_export_dir.empty()) {
+		return usage();
+	}
+	// An empty --houses would otherwise export every house
+	if (housesGiven && m_cli_export_houses.empty()) {
+		spdlog::error("--houses has no house name");
+		return usage();
+	}
+
+	m_cli_export = true;
+	m_file_to_open = map;
+	return true;
+}
+
+void Application::RunCommandLineExport() {
+	m_cli_exit_code = 1;
+	if (!g_gui.LoadMap(FileName(m_file_to_open)) || !g_gui.IsEditorOpen() || !g_gui.GetCurrentEditor()->isMapOpened()) {
+		spdlog::error("Static house export: could not open {}", nstr(m_file_to_open));
+	} else {
+		FileName directory;
+		directory.AssignDir(m_cli_export_dir);
+
+		IOMapOTBM mapsaver(g_gui.GetCurrentMap().getVersion());
+		const bool exportOk = mapsaver.saveStaticData(g_gui.GetCurrentMap(), directory, m_cli_export_houses);
+		const IOMapOTBM::StaticHouseExportReport &report = mapsaver.getLastStaticHouseExportReport();
+
+		spdlog::info("Static house export {}: {} houses on map, staticdata {} final, staticmapdata {}/{} generated", exportOk ? "completed" : "failed", report.mapHousesTotal, report.staticDataFinalHouses, report.staticMapGeneratedHouses, report.staticMapAttemptedHouses);
+		if (!report.staticDataFileName.empty()) {
+			spdlog::info("staticdata file: {}", report.staticDataFileName);
+		}
+		if (!report.staticMapDataFileName.empty()) {
+			spdlog::info("staticmapdata file: {}", report.staticMapDataFileName);
+		}
+		for (const auto &house : report.failedStaticMapHouses) {
+			spdlog::warn("staticmapdata build failed: {}", house);
+		}
+		for (const auto &error : report.errors) {
+			spdlog::error("{}", error);
+		}
+
+		if (exportOk) {
+			m_cli_exit_code = report.errors.empty() && report.failedStaticMapHouses.empty() ? 0 : 3;
+		}
+	}
+
+	g_gui.CloseAllEditors();
+	g_gui.root->Destroy();
 }
 
 bool Application::ParseCommandLineMap(wxString &fileName) {
