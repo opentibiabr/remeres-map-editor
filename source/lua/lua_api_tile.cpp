@@ -196,6 +196,7 @@ namespace LuaAPI {
 
 		// Remove existing spawn from map metadata
 		if (tile->spawnMonster) {
+			noteSpawnCoverage(tile, -1);
 			map.removeSpawnMonster(tile);
 			tile->clearSpawnMonster();
 		}
@@ -213,6 +214,7 @@ namespace LuaAPI {
 
 		// Register new spawn with map
 		map.addSpawnMonster(tile);
+		noteSpawnCoverage(tile, +1);
 
 		tile->modify();
 		return tile->spawnMonster;
@@ -235,6 +237,7 @@ namespace LuaAPI {
 		Map &map = editor->getMap();
 
 		// Remove spawn from map metadata
+		noteSpawnCoverage(tile, -1);
 		map.removeSpawnMonster(tile);
 
 		forgetTileObject(tile->spawnMonster);

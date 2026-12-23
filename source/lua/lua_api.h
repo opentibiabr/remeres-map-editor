@@ -74,6 +74,10 @@ namespace LuaAPI {
 	// after the Lua state is gone.
 	void releaseRolledBackTiles();
 
+	// Called right after a script's spawn is added to the map's spawn coverage (+1) and
+	// right before one is removed (-1), so that a rollback can put the counts back.
+	void noteSpawnCoverage(const Tile* tile, int delta);
+
 	void registerColor(sol::state &lua);
 	void registerCreature(sol::state &lua);
 	void registerBrush(sol::state &lua);

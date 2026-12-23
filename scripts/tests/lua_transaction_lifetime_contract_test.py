@@ -114,6 +114,30 @@ class LuaTransactionLifetimeContractTest(unittest.TestCase):
         self.assertLess(inside.index("transaction.markTileModified(tile);"), inside.index("markChanged();"))
         self.assertIn("} else if (Editor* editor = g_gui.GetCurrentEditor()) {", inside)
 
+    def test_spawn_coverage_is_counted_once(self):
+        # Spawn coverage counts live on tile locations, so swapping the snapshots back does not
+        # restore them. Every coverage change a script makes is logged. Rollback undoes the log,
+        # and so does commit, before the action applies the spawn changes through Map again.
+        self.assertIn("undoSpawnCoverageChanges();", self.rollback)
+        self.assertLess(self.commit.index("undoSpawnCoverageChanges();"),
+                        self.commit.index("batch->addAndCommitAction(action.release());"))
+        undo = method_body(self.app, "void undoSpawnCoverageChanges()")
+        self.assertIn("spawnCoverageChanges.rbegin()", undo)
+        self.assertIn("decreaseSpawnMonsterCount()", undo)
+        self.assertIn("increaseSpawnCount()", undo)
+        for call in re.finditer(r"map\.(addSpawnMonster|removeSpawnMonster)\(tile\);", self.tile):
+            if call.group(1) == "addSpawnMonster":
+                self.assertTrue(
+                    self.tile[call.end():].lstrip().startswith("noteSpawnCoverage(tile, +1);"),
+                    "addSpawnMonster without noteSpawnCoverage(tile, +1) after it",
+                )
+            else:
+                self.assertTrue(
+                    self.tile[:call.start()].rstrip().endswith("noteSpawnCoverage(tile, -1);"),
+                    "removeSpawnMonster without noteSpawnCoverage(tile, -1) before it",
+                )
+        self.assertEqual(self.tile.count("noteSpawnCoverage("), 3)
+
     def test_removing_an_item_of_another_tile_keeps_its_note(self):
         remove_item = method_body(self.tile, "static bool removeItemFromTile(")
         check = remove_item.index("std::ranges::find(tile->items, itemToRemove)")

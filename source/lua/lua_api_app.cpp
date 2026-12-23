@@ -97,6 +97,17 @@ namespace LuaAPI {
 		// Live tiles a rollback took off the map. A script that caught the error may
 		// still hold their items, creatures or spawns, so they live as long as the Lua state.
 		std::vector<std::unique_ptr<Tile>> rolledBackTiles;
+		// Spawn areas the script added (+1) or removed (-1) from the map's spawn coverage
+		// counts, in order. The counts live on the tile locations, not the tiles, so swapping
+		// the snapshots back does not restore them. Commit and rollback both undo these: on
+		// commit, the action applies the spawn changes again through Map::addSpawnMonster
+		// and Map::removeSpawnMonster, as every other edit does.
+		struct SpawnCoverageChange {
+			Position center;
+			int size;
+			int delta;
+		};
+		std::vector<SpawnCoverageChange> spawnCoverageChanges;
 
 		uint64_t positionKey(const Position &pos) const {
 			return (static_cast<uint64_t>(pos.x) << 32) | (static_cast<uint64_t>(pos.y) << 16) | static_cast<uint64_t>(pos.z);
@@ -125,12 +136,16 @@ namespace LuaAPI {
 			action.reset(editor->getActionQueue()->createAction(ACTION_LUA_SCRIPT));
 			originalTiles.clear();
 			objectTiles.clear();
+			spawnCoverageChanges.clear();
 		}
 
 		void commit() {
 			if (!active) {
 				return;
 			}
+
+			// Committing the action counts the spawn changes again
+			undoSpawnCoverageChanges();
 
 			// Process each modified tile
 			for (auto &[key, originalTile] : originalTiles) {
@@ -179,8 +194,15 @@ namespace LuaAPI {
 				}
 			}
 			originalTiles.clear();
+			undoSpawnCoverageChanges();
 
 			cleanup();
+		}
+
+		void noteSpawnCoverage(const Tile* tile, int delta) {
+			if (active && tile && tile->spawnMonster) {
+				spawnCoverageChanges.push_back({ tile->getPosition(), tile->spawnMonster->getSize(), delta });
+			}
 		}
 
 		void markTileModified(Tile* tile) {
@@ -233,6 +255,27 @@ namespace LuaAPI {
 			batch.reset();
 			action.reset();
 			objectTiles.clear();
+			spawnCoverageChanges.clear();
+		}
+
+		void undoSpawnCoverageChanges() {
+			Map &map = editor->getMap();
+			for (auto change = spawnCoverageChanges.rbegin(); change != spawnCoverageChanges.rend(); ++change) {
+				const Position &center = change->center;
+				for (int y = center.y - change->size; y <= center.y + change->size; ++y) {
+					for (int x = center.x - change->size; x <= center.x + change->size; ++x) {
+						if (change->delta > 0) {
+							// Same guard as Map::removeSpawnMonsterInternal
+							TileLocation* location = map.getTileL(x, y, center.z);
+							if (location && location->getSpawnMonsterCount() > 0) {
+								location->decreaseSpawnMonsterCount();
+							}
+						} else {
+							map.createTileL(x, y, center.z)->increaseSpawnCount();
+						}
+					}
+				}
+			}
 		}
 	};
 
@@ -246,6 +289,10 @@ namespace LuaAPI {
 
 	void releaseRolledBackTiles() {
 		LuaTransaction::getInstance().releaseRolledBackTiles();
+	}
+
+	void noteSpawnCoverage(const Tile* tile, int delta) {
+		LuaTransaction::getInstance().noteSpawnCoverage(tile, delta);
 	}
 
 	void markObjectKeyForUndo(std::uintptr_t object) {
