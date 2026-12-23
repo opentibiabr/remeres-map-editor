@@ -291,6 +291,25 @@ wxNotebookPage* PreferencesWindow::CreateEditorPage() {
 	merge_paste_chkbox->SetToolTip("Pasted tiles won't replace already placed tiles.");
 	sizer->Add(merge_paste_chkbox, 0, wxLEFT | wxTOP, 5);
 
+	wxStaticBoxSizer* commands_sizer = newd wxStaticBoxSizer(wxVERTICAL, editor_page, "Commands");
+	wxFlexGridSizer* commands_grid = newd wxFlexGridSizer(2, 5, 10);
+	commands_grid->AddGrowableCol(1);
+	const auto addCommandText = [&](const wxString &label, const wxString &tooltip, uint32_t setting) {
+		wxStaticText* text = newd wxStaticText(commands_sizer->GetStaticBox(), wxID_ANY, label);
+		wxTextCtrl* control = newd wxTextCtrl(commands_sizer->GetStaticBox(), wxID_ANY, wxstr(g_settings.getString(setting)));
+		text->SetToolTip(tooltip);
+		control->SetToolTip(tooltip);
+		commands_grid->Add(text, wxSizerFlags(0).CenterVertical());
+		commands_grid->Add(control, wxSizerFlags(1).Expand());
+		return control;
+	};
+	const wxString command_rules = "It runs in the folder of the map, and {map} stands for the full path of the map. Leave it empty to run nothing.";
+	command_before_open_text = addCommandText("Before opening:", "A program to run before a map is opened, for example one that creates the map file. " + command_rules, Config::COMMAND_BEFORE_OPEN);
+	command_after_save_text = addCommandText("After saving:", "A program to run after a map is saved. What it prints is shown in the Command Output window. " + command_rules, Config::COMMAND_AFTER_SAVE);
+	map_commands_pattern_text = addCommandText("Only for maps:", "The commands run only when the full path of the map matches this, for example */world/*.otbm. * stands for any text.", Config::MAP_COMMANDS_PATTERN);
+	commands_sizer->Add(commands_grid, wxSizerFlags(1).Expand().Border(wxALL, 5));
+	sizer->Add(commands_sizer, wxSizerFlags(0).Expand().Border(wxALL, 5));
+
 	editor_page->SetSizerAndFit(sizer);
 
 	return editor_page;
@@ -731,6 +750,9 @@ void PreferencesWindow::Apply() {
 	g_settings.setInteger(Config::RAW_LIKE_SIMONE, allow_multiple_orderitems_chkbox->GetValue());
 	g_settings.setInteger(Config::MERGE_MOVE, merge_move_chkbox->GetValue());
 	g_settings.setInteger(Config::MERGE_PASTE, merge_paste_chkbox->GetValue());
+	g_settings.setString(Config::COMMAND_BEFORE_OPEN, nstr(command_before_open_text->GetValue()));
+	g_settings.setString(Config::COMMAND_AFTER_SAVE, nstr(command_after_save_text->GetValue()));
+	g_settings.setString(Config::MAP_COMMANDS_PATTERN, nstr(map_commands_pattern_text->GetValue()));
 
 	// Graphics
 	if (icon_background_choice->GetSelection() == 0) {

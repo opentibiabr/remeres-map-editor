@@ -27,6 +27,8 @@ public:
 
 	void Clear();
 	void AddPosition(wxString description, Position pos);
+	// Any text. When it names a position, such as 32369,32241,7, a click goes there.
+	void AddLine(const wxString &line);
 
 	void OnClickResult(wxCommandEvent &);
 	void OnClickExport(wxCommandEvent &);

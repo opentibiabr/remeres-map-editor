@@ -254,6 +254,9 @@ public:
 	// Search Results
 	SearchResultWindow* ShowSearchWindow();
 	void HideSearchWindow();
+	SearchResultWindow* ShowCommandOutputWindow();
+	// Clears the command output window when it exists, without opening it
+	void ClearCommandOutputWindow();
 
 	ActionsHistoryWindow* ShowActionsWindow();
 	void HideActionsWindow();
@@ -383,9 +386,10 @@ public:
 	Map &GetCurrentMap();
 	int GetOpenMapCount();
 	bool ShouldSave();
-	void SaveCurrentMap(FileName filename, bool showdialog); // "" means default filename
-	void SaveCurrentMap(bool showdialog = true) {
-		SaveCurrentMap(wxString(""), showdialog);
+	// Returns false when the map or one of its files could not be written
+	bool SaveCurrentMap(FileName filename, bool showdialog); // "" means default filename
+	bool SaveCurrentMap(bool showdialog = true) {
+		return SaveCurrentMap(wxString(""), showdialog);
 	}
 	bool NewMap();
 	void OpenMap();
@@ -445,6 +449,7 @@ public:
 	MinimapWindow* minimap;
 	DCButton* gem; // The small gem in the lower-right corner
 	SearchResultWindow* search_result_window;
+	SearchResultWindow* command_output_window;
 	ActionsHistoryWindow* actions_history_window;
 	LuaScriptsWindow* script_manager_window;
 	GraphicManager gfx;
