@@ -114,6 +114,12 @@ class LuaTransactionLifetimeContractTest(unittest.TestCase):
         self.assertLess(inside.index("transaction.markTileModified(tile);"), inside.index("markChanged();"))
         self.assertIn("} else if (Editor* editor = g_gui.GetCurrentEditor()) {", inside)
 
+    def test_removing_an_item_of_another_tile_keeps_its_note(self):
+        remove_item = method_body(self.tile, "static bool removeItemFromTile(")
+        check = remove_item.index("std::ranges::find(tile->items, itemToRemove)")
+        self.assertLess(check, remove_item.index("markTileForUndo(tile);"))
+        self.assertLess(check, remove_item.index("forgetTileObject(itemToRemove);"))
+
     def test_object_keys_are_addresses_not_void_pointers(self):
         self.assertIn("std::unordered_map<std::uintptr_t, Position> objectTiles;", self.app)
         self.assertNotRegex(self.api + self.app, r"const void\* object")

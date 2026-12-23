@@ -109,24 +109,23 @@ namespace LuaAPI {
 			return false;
 		}
 
+		// An item from another tile stays where it is, and keeps its own tile for undo
+		const bool isGround = tile->ground == itemToRemove;
+		if (!isGround && std::ranges::find(tile->items, itemToRemove) == tile->items.end()) {
+			return false;
+		}
+
 		// Mark tile for undo before modification
 		markTileForUndo(tile);
 
-		// Find and remove the item
 		forgetTileObject(itemToRemove);
-		if (tile->removeItem(itemToRemove)) {
-			tile->modify();
-			return true;
-		}
-
-		// Check if it's the ground
-		if (tile->ground == itemToRemove) {
+		if (isGround) {
 			tile->clearGround();
-			tile->modify();
-			return true;
+		} else {
+			tile->removeItem(itemToRemove);
 		}
-
-		return false;
+		tile->modify();
+		return true;
 	}
 
 	// Set creature on tile
