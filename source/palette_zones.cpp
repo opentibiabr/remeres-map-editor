@@ -195,6 +195,7 @@ void ZonesPalettePanel::OnEditZoneLabel(wxListEvent &event) {
 			} else {
 				map->zones.removeZone(oldName);
 				map->zones.addZone(name);
+				map->markChanged();
 				auto zoneId = map->zones.getZoneID(name);
 				g_gui.zone_brush->setZone(zoneId);
 
@@ -234,6 +235,7 @@ void ZonesPalettePanel::OnClickRemoveZone(wxCommandEvent &event) {
 		if (map->zones.hasZone(name)) {
 			map->zones.removeZone(name);
 			map->cleanDeletedZones();
+			map->markChanged();
 		}
 		zone_list->DeleteItem(item);
 		refresh_timer.Start(300, true);
@@ -275,7 +277,7 @@ void ZonesPalettePanel::OnClickExportZone(wxCommandEvent &event) {
 			pos_node.append_attribute("z").set_value(pos.z);
 		}
 	}
-	if (doc.save_file(filepath.c_str(), "\t", pugi::format_default, pugi::encoding_utf8)) {
+	if (saveXmlFile(doc, wxstr(filepath))) {
 		g_gui.SetStatusText("Zones exported successfully to " + filepath);
 	} else {
 		g_gui.SetStatusText("Failed to export zones.");
@@ -293,7 +295,7 @@ void ZonesPalettePanel::OnClickImportZone(wxCommandEvent &event) {
 	}
 	std::string filepath = nstr(dlg.GetPath());
 	pugi::xml_document doc;
-	pugi::xml_parse_result result = doc.load_file(filepath.c_str());
+	pugi::xml_parse_result result = loadXmlFile(doc, wxstr(filepath));
 	if (!result) {
 		g_gui.SetStatusText("Failed to import zones: Invalid XML format.");
 		return;
@@ -321,6 +323,9 @@ void ZonesPalettePanel::OnClickImportZone(wxCommandEvent &event) {
 			}
 			tile->addZone(id);
 		}
+	}
+	if (imported > 0) {
+		map->markChanged();
 	}
 	g_gui.RefreshPalettes();
 	g_gui.SetStatusText("Imported " + std::to_string(imported) + " zones successfully.");

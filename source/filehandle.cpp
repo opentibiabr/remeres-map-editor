@@ -575,22 +575,12 @@ DiskNodeFileWriteHandle::~DiskNodeFileWriteHandle() {
 void DiskNodeFileWriteHandle::close() {
 	if (file) {
 		renewCache();
-		fclose(file);
+		// Keep a write error so the caller can still see it after closing
+		if (fclose(file) != 0 && error_code == FILE_NO_ERROR) {
+			error_code = FILE_WRITE_ERROR;
+		}
 		file = nullptr;
-		error_code = FILE_NO_ERROR;
 	}
-}
-
-bool DiskNodeFileWriteHandle::closeChecked() {
-	if (!file) {
-		return error_code == FILE_NO_ERROR;
-	}
-	renewCache();
-	const bool written = error_code == FILE_NO_ERROR && fflush(file) == 0 && ferror(file) == 0;
-	const bool closed = fclose(file) == 0;
-	file = nullptr;
-	error_code = written && closed ? FILE_NO_ERROR : FILE_WRITE_ERROR;
-	return error_code == FILE_NO_ERROR;
 }
 
 void DiskNodeFileWriteHandle::renewCache() {
