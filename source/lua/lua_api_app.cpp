@@ -36,6 +36,7 @@
 #include <unordered_set>
 #include <unordered_map>
 #include <memory>
+#include <vector>
 #include <cstdio>
 #include <print>
 #include <thread>
@@ -91,6 +92,22 @@ namespace LuaAPI {
 		std::unique_ptr<BatchAction> batch;
 		std::unique_ptr<Action> action;
 		std::unordered_map<uint64_t, std::unique_ptr<Tile>> originalTiles;
+		// Items, creatures and spawns handed to the script, and the tile each came from
+		std::unordered_map<std::uintptr_t, Position> objectTiles;
+		// Live tiles a rollback took off the map. A script that caught the error may
+		// still hold their items, creatures or spawns, so they live as long as the Lua state.
+		std::vector<std::unique_ptr<Tile>> rolledBackTiles;
+		// Spawn areas the script added (+1) or removed (-1) from the map's spawn coverage
+		// counts, in order. The counts live on the tile locations, not the tiles, so swapping
+		// the snapshots back does not restore them. Commit and rollback both undo these: on
+		// commit, the action applies the spawn changes again through Map::addSpawnMonster
+		// and Map::removeSpawnMonster, as every other edit does.
+		struct SpawnCoverageChange {
+			Position center;
+			int size;
+			int delta;
+		};
+		std::vector<SpawnCoverageChange> spawnCoverageChanges;
 
 		uint64_t positionKey(const Position &pos) const {
 			return (static_cast<uint64_t>(pos.x) << 32) | (static_cast<uint64_t>(pos.y) << 16) | static_cast<uint64_t>(pos.z);
@@ -118,6 +135,8 @@ namespace LuaAPI {
 			batch.reset(editor->getActionQueue()->createBatch(ACTION_LUA_SCRIPT));
 			action.reset(editor->getActionQueue()->createAction(ACTION_LUA_SCRIPT));
 			originalTiles.clear();
+			objectTiles.clear();
+			spawnCoverageChanges.clear();
 		}
 
 		void commit() {
@@ -125,20 +144,23 @@ namespace LuaAPI {
 				return;
 			}
 
+			// Committing the action counts the spawn changes again
+			undoSpawnCoverageChanges();
+
 			// Process each modified tile
 			for (auto &[key, originalTile] : originalTiles) {
 				Position pos = originalTile->getPosition();
 
-				Tile* modifiedTile = editor->getMap().getTile(pos);
-				if (modifiedTile) {
-					Tile* modifiedCopy = modifiedTile->deepCopy(editor->getMap());
+				if (editor->getMap().getTile(pos)) {
+					// Put the snapshot back and hand the live tile to the change, which swaps it in
+					// again on commit. The script may still hold items, creatures or spawns of that
+					// tile, so it is moved, never copied and deleted.
+					Tile* modifiedTile = editor->getMap().swapTile(pos, originalTile.release());
 
-					std::unique_ptr<Tile> swappedOut(editor->getMap().swapTile(pos, originalTile.release()));
-
-					updateTileMetadata(editor, swappedOut.get(), false);
+					updateTileMetadata(editor, modifiedTile, false);
 					updateTileMetadata(editor, editor->getMap().getTile(pos), true);
 
-					action->addChange(new Change(modifiedCopy));
+					action->addChange(new Change(modifiedTile));
 				}
 			}
 
@@ -168,11 +190,19 @@ namespace LuaAPI {
 
 					updateTileMetadata(editor, modifiedTile.get(), false);
 					updateTileMetadata(editor, editor->getMap().getTile(pos), true);
+					rolledBackTiles.push_back(std::move(modifiedTile));
 				}
 			}
 			originalTiles.clear();
+			undoSpawnCoverageChanges();
 
 			cleanup();
+		}
+
+		void noteSpawnCoverage(const Tile* tile, int delta) {
+			if (active && tile && tile->spawnMonster) {
+				spawnCoverageChanges.push_back({ tile->getPosition(), tile->spawnMonster->getSize(), delta });
+			}
 		}
 
 		void markTileModified(Tile* tile) {
@@ -189,6 +219,28 @@ namespace LuaAPI {
 			}
 		}
 
+		void noteObjectTile(std::uintptr_t object, const Tile* tile) {
+			if (active && object != 0 && tile) {
+				objectTiles[object] = tile->getPosition();
+			}
+		}
+
+		void forgetObject(std::uintptr_t object) {
+			objectTiles.erase(object);
+		}
+
+		void releaseRolledBackTiles() {
+			rolledBackTiles.clear();
+		}
+
+		Tile* tileOfObject(std::uintptr_t object) const {
+			if (!active) {
+				return nullptr;
+			}
+			auto it = objectTiles.find(object);
+			return it != objectTiles.end() ? editor->getMap().getTile(it->second) : nullptr;
+		}
+
 		bool isActive() const {
 			return active;
 		}
@@ -202,8 +254,62 @@ namespace LuaAPI {
 			editor = nullptr;
 			batch.reset();
 			action.reset();
+			objectTiles.clear();
+			spawnCoverageChanges.clear();
+		}
+
+		void undoSpawnCoverageChanges() {
+			Map &map = editor->getMap();
+			for (auto change = spawnCoverageChanges.rbegin(); change != spawnCoverageChanges.rend(); ++change) {
+				const Position &center = change->center;
+				for (int y = center.y - change->size; y <= center.y + change->size; ++y) {
+					for (int x = center.x - change->size; x <= center.x + change->size; ++x) {
+						if (change->delta > 0) {
+							// Same guard as Map::removeSpawnMonsterInternal
+							TileLocation* location = map.getTileL(x, y, center.z);
+							if (location && location->getSpawnMonsterCount() > 0) {
+								location->decreaseSpawnMonsterCount();
+							}
+						} else {
+							map.createTileL(x, y, center.z)->increaseSpawnCount();
+						}
+					}
+				}
+			}
 		}
 	};
+
+	void noteTileObjectKey(std::uintptr_t object, const Tile* tile) {
+		LuaTransaction::getInstance().noteObjectTile(object, tile);
+	}
+
+	void forgetTileObjectKey(std::uintptr_t object) {
+		LuaTransaction::getInstance().forgetObject(object);
+	}
+
+	void releaseRolledBackTiles() {
+		LuaTransaction::getInstance().releaseRolledBackTiles();
+	}
+
+	void noteSpawnCoverage(const Tile* tile, int delta) {
+		LuaTransaction::getInstance().noteSpawnCoverage(tile, delta);
+	}
+
+	void markObjectKeyForUndo(std::uintptr_t object) {
+		LuaTransaction &transaction = LuaTransaction::getInstance();
+		if (transaction.isActive()) {
+			// An object the script got before the transaction began has no known tile: the change gets no
+			// undo step, but the map still has unsaved changes
+			if (Tile* tile = transaction.tileOfObject(object)) {
+				transaction.markTileModified(tile);
+			} else if (Editor* editor = g_gui.GetCurrentEditor()) {
+				editor->getMap().markChanged();
+			}
+		} else if (Editor* editor = g_gui.GetCurrentEditor()) {
+			// Outside app.transaction the edit cannot be undone, but the map still has unsaved changes
+			editor->getMap().markChanged();
+		}
+	}
 
 	// Global accessor for tile modification tracking (used by lua_api_tile.cpp)
 	void markTileForUndo(Tile* tile) {
@@ -211,14 +317,6 @@ namespace LuaAPI {
 			LuaTransaction::getInstance().markTileModified(tile);
 		} else if (Editor* editor = g_gui.GetCurrentEditor()) {
 			// Outside app.transaction the edit cannot be undone, but the map still has unsaved changes
-			editor->getMap().markChanged();
-		}
-	}
-
-	void markObjectForUndo(const void* /*object*/) {
-		// Changes to items, creatures and spawns cannot be undone (not even inside
-		// app.transaction, which only snapshots tiles), but the map has unsaved changes
-		if (Editor* editor = g_gui.GetCurrentEditor()) {
 			editor->getMap().markChanged();
 		}
 	}
@@ -358,8 +456,12 @@ namespace LuaAPI {
 		}
 	}
 
-	// Transaction function with undo/redo support
-	static void transaction(const std::string &name, sol::function func) {
+	// Transaction function with undo/redo support.
+	// Undo covers tile edits and changes to the items, creatures and spawns the script
+	// gets from a tile inside the transaction function. An object fetched before
+	// app.transaction began has no known tile, so a change to it gets no undo step:
+	// fetch the objects to change inside the function.
+	static void transaction(const std::string &name, sol::protected_function func) {
 		Editor* editor = g_gui.GetCurrentEditor();
 		if (!editor) {
 			throw sol::error("No map open");
@@ -369,7 +471,12 @@ namespace LuaAPI {
 
 		try {
 			trans.begin(editor);
-			func();
+			// A protected call reports a script error in its result instead of throwing.
+			// Rethrow it, so the error rolls the transaction back instead of committing half of it.
+			if (sol::protected_function_result result = func(); !result.valid()) {
+				sol::error error = result;
+				throw error;
+			}
 			trans.commit();
 			g_gui.RefreshView();
 		} catch (const sol::error &) {

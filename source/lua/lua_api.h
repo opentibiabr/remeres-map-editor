@@ -19,6 +19,7 @@
 #define RME_LUA_API_H
 
 #include <sol/sol.hpp>
+#include <cstdint>
 
 // Forward declarations
 class Tile;
@@ -41,9 +42,41 @@ namespace LuaAPI {
 	// Called by tile modification functions to track changes
 	void markTileForUndo(Tile* tile);
 
+	// Implementation of the object helpers below, keyed by the object's address
+	void noteTileObjectKey(std::uintptr_t object, const Tile* tile);
+	void forgetTileObjectKey(std::uintptr_t object);
+	void markObjectKeyForUndo(std::uintptr_t object);
+
+	// Called when a tile's item, creature or spawn is handed to a script, so
+	// that a later change to that object can find its tile.
+	template <typename T>
+	void noteTileObject(const T* object, const Tile* tile) {
+		noteTileObjectKey(reinterpret_cast<std::uintptr_t>(object), tile);
+	}
+
+	// Called when a script removes an item, creature or spawn, so that another
+	// object later given the same address cannot match the old tile.
+	template <typename T>
+	void forgetTileObject(const T* object) {
+		forgetTileObjectKey(reinterpret_cast<std::uintptr_t>(object));
+	}
+
 	// Called by item, creature and spawn setters before they change the object.
-	// Marks the map as changed.
-	void markObjectForUndo(const void* object);
+	// Inside app.transaction, the object's tile joins the undo step; outside it,
+	// the map is marked as changed.
+	template <typename T>
+	void markObjectForUndo(const T* object) {
+		markObjectKeyForUndo(reinterpret_cast<std::uintptr_t>(object));
+	}
+
+	// Frees the tiles that rolled-back transactions took off the map. Only safe
+	// once no script can still hold their items, creatures or spawns, that is
+	// after the Lua state is gone.
+	void releaseRolledBackTiles();
+
+	// Called right after a script's spawn is added to the map's spawn coverage (+1) and
+	// right before one is removed (-1), so that a rollback can put the counts back.
+	void noteSpawnCoverage(const Tile* tile, int delta);
 
 	void registerColor(sol::state &lua);
 	void registerCreature(sol::state &lua);
