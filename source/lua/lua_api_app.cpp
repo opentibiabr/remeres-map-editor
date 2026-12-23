@@ -148,7 +148,6 @@ namespace LuaAPI {
 			if (!action->empty()) {
 				batch->addAndCommitAction(action.release());
 				editor->addBatch(batch.release());
-				editor->getMap().doChange();
 				// Refresh the Actions History and the Undo/Redo menu items
 				editor->updateActions();
 				g_gui.RefreshView();
@@ -210,6 +209,17 @@ namespace LuaAPI {
 	void markTileForUndo(Tile* tile) {
 		if (LuaTransaction::getInstance().isActive()) {
 			LuaTransaction::getInstance().markTileModified(tile);
+		} else if (Editor* editor = g_gui.GetCurrentEditor()) {
+			// Outside app.transaction the edit cannot be undone, but the map still has unsaved changes
+			editor->getMap().markChanged();
+		}
+	}
+
+	void markObjectForUndo(const void* /*object*/) {
+		// Changes to items, creatures and spawns cannot be undone (not even inside
+		// app.transaction, which only snapshots tiles), but the map has unsaved changes
+		if (Editor* editor = g_gui.GetCurrentEditor()) {
+			editor->getMap().markChanged();
 		}
 	}
 

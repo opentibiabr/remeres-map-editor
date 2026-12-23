@@ -38,6 +38,7 @@
 #include "monster.h"
 #include "npc.h"
 #include "lua/lua_script_manager.h"
+#include "autosave.h"
 
 #include "../brushes/icon/rme_icon.xpm"
 
@@ -210,6 +211,11 @@ bool Application::OnInit() {
 	// Set idle event handling mode
 	wxIdleEvent::SetMode(wxIDLE_PROCESS_SPECIFIED);
 
+	// Periodic recovery copies of maps with unsaved changes
+	if (!m_cli_export) {
+		g_autosave.Start();
+	}
+
 	// Goto RME website?
 	if (g_settings.getInteger(Config::GOTO_WEBSITE_ON_BOOT) == 1) {
 		::wxLaunchDefaultBrowser("http://www.remeresmapeditor.com/", wxBROWSER_NEW_WINDOW);
@@ -312,9 +318,21 @@ void Application::OnEventLoopEnter(wxEventLoopBase* loop) {
 		return;
 	}
 
+	// Offer the autosave copies of maps that were not closed last time
+	bool file_opened = false;
+	for (const wxString &recovered : g_autosave.OfferRecovery()) {
+		if (!recovered.empty() && m_file_to_open != wxEmptyString && FileName(recovered) == FileName(m_file_to_open)) {
+			file_opened = true;
+		}
+	}
+
 	// Open a map.
 	if (m_file_to_open != wxEmptyString) {
-		g_gui.LoadMap(FileName(m_file_to_open));
+		if (!file_opened) {
+			g_gui.LoadMap(FileName(m_file_to_open));
+		}
+	} else if (g_gui.IsEditorOpen()) {
+		// A recovered map is open already
 	} else if (!g_gui.IsWelcomeDialogShown() && g_gui.NewMap()) { // Open a new empty map
 		// You generally don't want to save this map...
 		g_gui.GetCurrentEditor()->clearChanges();
@@ -792,6 +810,7 @@ void MainFrame::OnExit(wxCloseEvent &event) {
 	}
 
 	std::set<Map*> prompted;
+	bool all_answered = true;
 	for (int i = 0; i < g_gui.tabbook->GetTabCount(); ++i) {
 		auto* mapTab = dynamic_cast<MapTab*>(g_gui.tabbook->GetTab(i));
 		if (!mapTab || !mapTab->GetMap() || !mapTab->GetMap()->hasChanged()
@@ -805,9 +824,14 @@ void MainFrame::OnExit(wxCloseEvent &event) {
 				event.Veto();
 				return;
 			}
+			all_answered = false;
 			break;
 		}
 	}
+
+	// Keep the recovery copies when the system closes the editor before the
+	// user answered for every map
+	g_autosave.Shutdown(all_answered);
 
 	g_gui.SaveHotkeys();
 	g_gui.SavePerspective();
@@ -844,7 +868,15 @@ void MainFrame::PrepareDC(wxDC &dc) {
 #ifdef RME_CMAKE_BUILD
 // CMake builds use the console subsystem, so provide main without letting
 // wxIMPLEMENT_APP generate a second wx entrypoint.
+	#ifdef _MSC_VER
+// wmain gets the command line as wide text. A narrow argv holds it in the ANSI code page,
+// which loses characters such as "ł" or "Д" from the path of the map to open.
+int wmain(int argc, wchar_t** argv) {
+	return wxEntry(argc, argv);
+}
+	#else
 int main(int argc, char** argv) {
 	return wxEntry(argc, argv);
 }
+	#endif
 #endif

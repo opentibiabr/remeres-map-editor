@@ -1205,7 +1205,7 @@ void MainMenuBar::UpdateIndicatorsMenu() {
 bool MainMenuBar::Load(const FileName &path, wxArrayString &warnings, wxString &error) {
 	// Open the XML file
 	pugi::xml_document doc;
-	pugi::xml_parse_result result = doc.load_file(path.GetFullPath().mb_str());
+	pugi::xml_parse_result result = loadXmlFile(doc, path.GetFullPath());
 	if (!result) {
 		error = "Could not open " + path.GetFullName() + " (file not found or syntax error)";
 		return false;
@@ -2498,7 +2498,6 @@ void MainMenuBar::OnMapRemoveEmptyMonsterSpawns(wxCommandEvent &WXUNUSED(event))
 		wxString msg;
 		msg << removed << " empty monsters spawns removed.";
 		g_gui.PopupDialog("Search completed", msg, wxOK);
-		g_gui.GetCurrentMap().doChange();
 	}
 }
 
@@ -2571,7 +2570,6 @@ void MainMenuBar::OnMapRemoveEmptyNpcSpawns(wxCommandEvent &WXUNUSED(event)) {
 		wxString msg;
 		msg << removed << " empty npcs spawns removed.";
 		g_gui.PopupDialog("Search completed", msg, wxOK);
-		g_gui.GetCurrentMap().doChange();
 	}
 }
 

@@ -51,6 +51,36 @@
 
 namespace fs = std::filesystem;
 
+namespace {
+	// The map paths are UTF-8. The C library reads a narrow path in the ANSI code page on Windows, so
+	// a map in a folder such as "mapas é" got no backups; fs::path converts UTF-8 by itself.
+	fs::path utf8Path(const std::string &path) {
+		return fs::path(std::u8string(path.begin(), path.end()));
+	}
+
+	void renameMapFile(const std::string &from, const std::string &to) {
+		std::error_code error;
+		fs::rename(utf8Path(from), utf8Path(to), error);
+	}
+
+	void removeMapFile(const std::string &path) {
+		std::error_code error;
+		fs::remove(utf8Path(path), error);
+	}
+
+	// Removes a "name~" backup once "name" exists again. A backup whose file is missing (a kept file that could
+	// not be restored) is the only copy left, so it stays.
+	void removeReplacedBackup(const std::string &backup) {
+		if (backup.empty() || backup.back() != '~') {
+			return;
+		}
+		std::error_code error;
+		if (fs::exists(utf8Path(backup.substr(0, backup.size() - 1)), error)) {
+			fs::remove(utf8Path(backup), error);
+		}
+	}
+}
+
 Editor::Editor(CopyBuffer &copybuffer) :
 	live_server(nullptr),
 	live_client(nullptr),
@@ -237,6 +267,7 @@ bool Editor::hasChanges() const {
 
 void Editor::clearChanges() {
 	map.clearChanges();
+	actionQueue->setSavePoint();
 }
 
 void Editor::saveMap(FileName filename, bool showdialog) {
@@ -282,42 +313,42 @@ void Editor::saveMap(FileName filename, bool showdialog) {
 		save_otgz = true;
 		if (converter.FileExists()) {
 			backup_otbm = map_path + nstr(converter.GetName()) + ".otgz~";
-			std::remove(backup_otbm.c_str());
-			std::rename(savefile.c_str(), backup_otbm.c_str());
+			removeMapFile(backup_otbm);
+			renameMapFile(savefile, backup_otbm);
 		}
 	} else {
 		if (converter.FileExists()) {
 			backup_otbm = map_path + nstr(converter.GetName()) + ".otbm~";
-			std::remove(backup_otbm.c_str());
-			std::rename(savefile.c_str(), backup_otbm.c_str());
+			removeMapFile(backup_otbm);
+			renameMapFile(savefile, backup_otbm);
 		}
 
 		converter.SetFullName(wxstr(map.housefile));
 		if (converter.FileExists()) {
 			backup_house = map_path + nstr(converter.GetName()) + ".xml~";
-			std::remove(backup_house.c_str());
-			std::rename((map_path + map.housefile).c_str(), backup_house.c_str());
+			removeMapFile(backup_house);
+			renameMapFile(map_path + map.housefile, backup_house);
 		}
 
 		converter.SetFullName(wxstr(map.spawnmonsterfile));
 		if (converter.FileExists()) {
 			backup_spawn = map_path + nstr(converter.GetName()) + ".xml~";
-			std::remove(backup_spawn.c_str());
-			std::rename((map_path + map.spawnmonsterfile).c_str(), backup_spawn.c_str());
+			removeMapFile(backup_spawn);
+			renameMapFile(map_path + map.spawnmonsterfile, backup_spawn);
 		}
 
 		converter.SetFullName(wxstr(map.spawnnpcfile));
 		if (converter.FileExists()) {
 			backup_spawn_npc = map_path + nstr(converter.GetName()) + ".xml~";
-			std::remove(backup_spawn_npc.c_str());
-			std::rename((map_path + map.spawnnpcfile).c_str(), backup_spawn_npc.c_str());
+			removeMapFile(backup_spawn_npc);
+			renameMapFile(map_path + map.spawnnpcfile, backup_spawn_npc);
 		}
 
 		converter.SetFullName(wxstr(map.zonefile));
 		if (converter.FileExists()) {
 			backup_zones = map_path + nstr(converter.GetName()) + ".xml~";
-			std::remove(backup_zones.c_str());
-			std::rename((map_path + map.zonefile).c_str(), backup_zones.c_str());
+			removeMapFile(backup_zones);
+			renameMapFile(map_path + map.zonefile, backup_zones);
 		}
 	}
 
@@ -348,6 +379,7 @@ void Editor::saveMap(FileName filename, bool showdialog) {
 
 		if (showdialog) {
 			g_gui.DestroyLoadBar();
+			g_gui.ListDialog("Warnings", mapsaver.getWarnings());
 		}
 
 		// Check for errors...
@@ -356,31 +388,31 @@ void Editor::saveMap(FileName filename, bool showdialog) {
 			if (!backup_otbm.empty()) {
 				converter.SetFullName(wxstr(savefile));
 				std::string otbm_filename = map_path + nstr(converter.GetName());
-				std::rename(backup_otbm.c_str(), std::string(otbm_filename + (save_otgz ? ".otgz" : ".otbm")).c_str());
+				renameMapFile(backup_otbm, otbm_filename + (save_otgz ? ".otgz" : ".otbm"));
 			}
 
 			if (!backup_house.empty()) {
 				converter.SetFullName(wxstr(map.housefile));
 				std::string house_filename = map_path + nstr(converter.GetName());
-				std::rename(backup_house.c_str(), std::string(house_filename + ".xml").c_str());
+				renameMapFile(backup_house, house_filename + ".xml");
 			}
 
 			if (!backup_spawn.empty()) {
 				converter.SetFullName(wxstr(map.spawnmonsterfile));
 				std::string spawn_filename = map_path + nstr(converter.GetName());
-				std::rename(backup_spawn.c_str(), std::string(spawn_filename + ".xml").c_str());
+				renameMapFile(backup_spawn, spawn_filename + ".xml");
 			}
 
 			if (!backup_spawn_npc.empty()) {
 				converter.SetFullName(wxstr(map.spawnnpcfile));
 				std::string spawnnpc_filename = map_path + nstr(converter.GetName());
-				std::rename(backup_spawn_npc.c_str(), std::string(spawnnpc_filename + ".xml").c_str());
+				renameMapFile(backup_spawn_npc, spawnnpc_filename + ".xml");
 			}
 
 			if (!backup_zones.empty()) {
 				converter.SetFullName(wxstr(map.zonefile));
 				std::string zones_filename = map_path + nstr(converter.GetName());
-				std::rename(backup_zones.c_str(), std::string(zones_filename + ".xml").c_str());
+				renameMapFile(backup_zones, zones_filename + ".xml");
 			}
 
 			// Display the error
@@ -395,6 +427,7 @@ void Editor::saveMap(FileName filename, bool showdialog) {
 
 		// If failure, don't run the rest of the function
 		if (!success) {
+			autosave.saveFailed = true;
 			return;
 		}
 	}
@@ -424,44 +457,59 @@ void Editor::saveMap(FileName filename, bool showdialog) {
 		if (!backup_otbm.empty()) {
 			converter.SetFullName(wxstr(savefile));
 			std::string otbm_filename = backup_path + nstr(converter.GetName());
-			std::rename(backup_otbm.c_str(), std::string(otbm_filename + "." + date.str() + (save_otgz ? ".otgz" : ".otbm")).c_str());
+			renameMapFile(backup_otbm, otbm_filename + "." + date.str() + (save_otgz ? ".otgz" : ".otbm"));
 		}
 
 		if (!backup_house.empty()) {
 			converter.SetFullName(wxstr(map.housefile));
 			std::string house_filename = backup_path + nstr(converter.GetName());
-			std::rename(backup_house.c_str(), std::string(house_filename + "." + date.str() + ".xml").c_str());
+			renameMapFile(backup_house, house_filename + "." + date.str() + ".xml");
 		}
 
 		if (!backup_spawn.empty()) {
 			converter.SetFullName(wxstr(map.spawnmonsterfile));
 			std::string spawn_filename = backup_path + nstr(converter.GetName());
-			std::rename(backup_spawn.c_str(), std::string(spawn_filename + "." + date.str() + ".xml").c_str());
+			renameMapFile(backup_spawn, spawn_filename + "." + date.str() + ".xml");
 		}
 
 		if (!backup_spawn_npc.empty()) {
 			converter.SetFullName(wxstr(map.spawnnpcfile));
 			std::string spawnnpc_filename = backup_path + nstr(converter.GetName());
-			std::rename(backup_spawn_npc.c_str(), std::string(spawnnpc_filename + "." + date.str() + ".xml").c_str());
+			renameMapFile(backup_spawn_npc, spawnnpc_filename + "." + date.str() + ".xml");
 		}
 
 		if (!backup_zones.empty()) {
 			converter.SetFullName(wxstr(map.zonefile));
 			std::string zones_filename = backup_path + nstr(converter.GetName());
-			std::rename(backup_zones.c_str(), std::string(zones_filename + "." + date.str() + ".xml").c_str());
+			renameMapFile(backup_zones, zones_filename + "." + date.str() + ".xml");
 		}
 	} else {
 		// Delete the temporary files
-		std::remove(backup_otbm.c_str());
-		std::remove(backup_house.c_str());
-		std::remove(backup_spawn.c_str());
-		std::remove(backup_spawn_npc.c_str());
-		std::remove(backup_zones.c_str());
+		removeReplacedBackup(backup_otbm);
+		removeReplacedBackup(backup_house);
+		removeReplacedBackup(backup_spawn);
+		removeReplacedBackup(backup_spawn_npc);
+		removeReplacedBackup(backup_zones);
 	}
 
 	deleteOldBackups(map_path + "backups/");
 
 	clearChanges();
+	g_autosave.OnMapSaved(*this);
+}
+
+void Editor::adoptRecoveredMap(const wxString &originalPath, const wxString &mapName) {
+	if (originalPath.empty()) {
+		map.filename.clear();
+		map.name = nstr(mapName);
+		map.unnamed = true;
+	} else {
+		const wxFileName file(originalPath);
+		map.filename = nstr(file.GetFullPath());
+		map.name = nstr(file.GetFullName());
+		map.unnamed = false;
+	}
+	map.doChange();
 }
 
 bool Editor::importMiniMap(FileName filename, int import, int import_x_offset, int import_y_offset, int import_z_offset) {
@@ -839,6 +887,7 @@ bool Editor::importMap(FileName filename, int import_x_offset, int import_y_offs
 	map.setHeight(newsize_y);
 	g_gui.PopupDialog("Success", "Map imported successfully, " + i2ws(discarded_tiles) + " tiles were discarded as invalid.", wxOK);
 
+	map.markChanged();
 	g_gui.RefreshPalettes();
 	g_gui.FitViewToMap();
 
@@ -883,6 +932,9 @@ void Editor::borderizeMap(bool showdialog) {
 	if (showdialog) {
 		g_gui.DestroyLoadBar();
 	}
+	if (tiles_done > 0) {
+		map.markChanged();
+	}
 }
 
 void Editor::randomizeSelection() {
@@ -918,6 +970,7 @@ void Editor::randomizeMap(bool showdialog) {
 		g_gui.CreateLoadBar("Randomizing map...");
 	}
 
+	bool changed = false;
 	uint64_t tiles_done = 0;
 	for (TileLocation* tileLocation : map) {
 		if (showdialog && tiles_done % 4096 == 0) {
@@ -947,12 +1000,16 @@ void Editor::randomizeMap(bool showdialog) {
 				newGround->setUniqueID(uniqueId);
 			}
 			tile->update();
+			changed = true;
 		}
 		++tiles_done;
 	}
 
 	if (showdialog) {
 		g_gui.DestroyLoadBar();
+	}
+	if (changed) {
+		map.markChanged();
 	}
 }
 
@@ -962,12 +1019,14 @@ void Editor::clearInvalidHouseTiles(bool showdialog) {
 	}
 
 	Houses &houses = map.houses;
+	bool changed = false;
 
 	HouseMap::iterator iter = houses.begin();
 	while (iter != houses.end()) {
 		House* h = iter->second;
 		if (map.towns.getTown(h->townid) == nullptr) {
 			iter = houses.erase(iter);
+			changed = true;
 		} else {
 			++iter;
 		}
@@ -984,6 +1043,7 @@ void Editor::clearInvalidHouseTiles(bool showdialog) {
 		if (tile->isHouseTile()) {
 			if (houses.getHouse(tile->getHouseID()) == nullptr) {
 				tile->setHouse(nullptr);
+				changed = true;
 			}
 		}
 		++tiles_done;
@@ -991,6 +1051,9 @@ void Editor::clearInvalidHouseTiles(bool showdialog) {
 
 	if (showdialog) {
 		g_gui.DestroyLoadBar();
+	}
+	if (changed) {
+		map.markChanged();
 	}
 }
 
@@ -1575,7 +1638,24 @@ void Editor::drawInternal(Position offset, bool alt, bool dodraw) {
 		} else {
 			param = g_gui.GetBrushSize();
 		}
-		if (dodraw) {
+		if (dodraw && brush->isSpawnMonster()) {
+			// The spawn scatters monsters on the tiles around it: draw them on copies owned by
+			// the same action so they are part of the same undo step as the spawn.
+			std::map<Position, Tile*> copies;
+			brush->asSpawnMonster()->drawSpawn(&map, new_tile, param, [&](const Position &position) -> Tile* {
+				if (const auto it = copies.find(position); it != copies.end()) {
+					return it->second;
+				}
+				const Tile* mapTile = map.getTile(position);
+				if (!mapTile) {
+					return nullptr;
+				}
+				Tile* copy = mapTile->deepCopy(map);
+				copies.emplace(position, copy);
+				action->addChange(newd Change(copy));
+				return copy;
+			});
+		} else if (dodraw) {
 			brush->draw(&map, new_tile, &param);
 		} else {
 			brush->undraw(&map, new_tile);
@@ -2027,6 +2107,10 @@ LiveServer* Editor::StartLiveServer() {
 
 	delete actionQueue;
 	actionQueue = newd NetworkedActionQueue(*this);
+	// The new history cannot undo back to the last save
+	if (map.hasChanged()) {
+		map.doChange();
+	}
 
 	return live_server;
 }
@@ -2056,6 +2140,10 @@ void Editor::CloseLiveServer() {
 
 		delete actionQueue;
 		actionQueue = newd ActionQueue(*this);
+		// The new history cannot undo back to the last save
+		if (map.hasChanged()) {
+			map.doChange();
+		}
 	}
 
 	NetworkConnection &connection = NetworkConnection::getInstance();
@@ -2073,6 +2161,11 @@ void Editor::SendNodeRequests() {
 	}
 }
 
+void Editor::ensureBackupDirectoryExists(const std::string &backup_path) {
+	std::error_code error;
+	fs::create_directory(utf8Path(backup_path), error);
+}
+
 void Editor::deleteOldBackups(const std::string &backup_path) {
 	int days_to_delete = g_settings.getInteger(Config::DELETE_BACKUP_DAYS);
 	if (days_to_delete <= 0) {
@@ -2081,7 +2174,7 @@ void Editor::deleteOldBackups(const std::string &backup_path) {
 
 	try {
 		auto now = std::chrono::system_clock::now();
-		for (const auto &entry : fs::directory_iterator(backup_path)) {
+		for (const auto &entry : fs::directory_iterator(utf8Path(backup_path))) {
 			if (fs::is_regular_file(entry.status())) {
 				auto file_time = fs::last_write_time(entry);
 				auto sctp = std::chrono::time_point_cast<std::chrono::system_clock::duration>(file_time - fs::file_time_type::clock::now() + now);
@@ -2089,7 +2182,8 @@ void Editor::deleteOldBackups(const std::string &backup_path) {
 
 				if (file_age > days_to_delete) {
 					fs::remove(entry);
-					std::cout << "Deleted old backup: " << entry.path() << std::endl;
+					const std::u8string deleted = entry.path().u8string();
+					std::cout << "Deleted old backup: " << std::string(deleted.begin(), deleted.end()) << std::endl;
 				}
 			}
 		}
