@@ -282,8 +282,9 @@ namespace {
 
 		if (DuplicateItems::isWarningMuted(mapFile)) {
 			const auto redundantTiles = static_cast<unsigned long long>(report.redundantTiles);
+			const auto redundantCopies = static_cast<unsigned long long>(report.redundantCopies);
 			const auto ordinaryTiles = static_cast<unsigned long long>(report.repeatedOrdinaryTiles);
-			g_gui.SetStatusText(wxString::Format("Duplicated items: %llu tiles stack redundant always-on-top copies, %llu repeat an ordinary item (the save warning is off for this map).", redundantTiles, ordinaryTiles));
+			g_gui.SetStatusText(wxString::Format("Duplicated items: %llu tiles stack %llu redundant always-on-top copies, %llu tiles repeat an ordinary item (the save warning is off for this map).", redundantTiles, redundantCopies, ordinaryTiles));
 			return;
 		}
 

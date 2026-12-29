@@ -3524,11 +3524,9 @@ void MainMenuBar::RemoveRedundantItems(bool onSelection /* = false*/) {
 	Action* action = editor->createAction(batch);
 	size_t removed = 0;
 	for (Tile* tile : tiles) {
+		// The copy keeps what was selected on the tile, item by item
 		Tile* newTile = tile->deepCopy(map);
 		removed += DuplicateItems::removeRedundantCopies(*newTile);
-		if (tile->isSelected()) {
-			newTile->select();
-		}
 		action->addChange(new Change(newTile));
 	}
 	batch->addAndCommitAction(action);

@@ -50,7 +50,8 @@ namespace DuplicateItems {
 		// The editor calls the items that sit right above the ground "always on bottom" (items.cpp, ground_brush.cpp).
 		facts.alwaysOnTop = type.alwaysOnBottom;
 		facts.elevated = type.hasElevation;
-		facts.plain = !item->isComplex() && !item->hasSubtype(type) && !item->getContainer() && !item->getDepot() && !item->getTeleport() && !item->getDoor();
+		// Only always-on-top items are compared by their data, and a save asks this for every item of the map
+		facts.plain = facts.alwaysOnTop && !facts.elevated && !item->isComplex() && !item->hasSubtype(type) && !item->getContainer() && !item->getDepot() && !item->getTeleport() && !item->getDoor();
 		return facts;
 	}
 
