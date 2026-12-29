@@ -155,10 +155,15 @@ public:
 	const DuplicateItems::Report &getDuplicateItemReport() const {
 		return duplicateItemReport_;
 	}
+	// Spawn, house, zone and npc files the last saveMap(Map&, const FileName&) could not write
+	const std::vector<std::string> &getUnsavedAuxiliaryFiles() const {
+		return unsavedAuxiliaryFiles_;
+	}
 
 private:
 	StaticHouseExportReport staticHouseExportReport_;
 	DuplicateItems::Report duplicateItemReport_;
+	std::vector<std::string> unsavedAuxiliaryFiles_;
 
 protected:
 	static bool getVersionInfo(NodeFileReadHandle* f, MapVersion &out_ver);
