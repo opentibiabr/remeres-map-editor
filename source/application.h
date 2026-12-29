@@ -43,6 +43,7 @@ public:
 	virtual void OnEventLoopEnter(wxEventLoopBase* loop);
 	virtual void MacOpenFiles(const wxArrayString &fileNames);
 	virtual int OnExit();
+	virtual int OnRun();
 	void Unload();
 	void ShutdownServices();
 
@@ -50,20 +51,26 @@ private:
 	bool m_startup;
 	wxString m_file_to_open;
 	bool ParseCommandLineMap(wxString &fileName);
+	bool ParseCommandLineExport();
+	void RunCommandLineExport();
 
-	// --export-cyclopedia <assets dir> <map.otbm> [--assets <client dir>] [--import <map.otbm>]...
-	void ParseBatchExportArguments();
-	int RunCyclopediaBatchExport();
-	wxString m_export_directory;
-	wxString m_export_assets;
-	wxString m_export_map;
-	wxArrayString m_export_imports;
+	// Headless static house export: --export-static-houses <output dir> [--houses "A,B"] <map.otbm>
+	bool m_cli_export = false;
+	wxString m_cli_export_dir;
+	std::vector<std::string> m_cli_export_houses;
+	int m_cli_exit_code = 0;
+
+	// Headless map export: --export-cyclopedia <assets dir> [--assets <client dir>] [--import <map.otbm>]... <map.otbm>
+	int RunCyclopediaExport();
+	bool m_cli_export_cyclopedia = false;
+	wxString m_cli_export_assets;
+	wxArrayString m_cli_export_imports;
 
 	virtual void OnFatalException();
 
 #ifdef _USE_PROCESS_COM
-	RMEProcessServer* m_proc_server;
-	wxSingleInstanceChecker* m_single_instance_checker;
+	RMEProcessServer* m_proc_server = nullptr;
+	wxSingleInstanceChecker* m_single_instance_checker = nullptr;
 #endif
 };
 

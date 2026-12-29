@@ -55,6 +55,15 @@ def fields(buf):
     return [(number, wire, value) for number, wire, _, value in split(buf)]
 
 
+def referenced(map_bytes, numbers=(3, 6)):
+    """File names referenced by the visual (3) and navigation (6) descriptors."""
+    names = set()
+    for number, wire, value in fields(map_bytes):
+        if number in numbers and wire == 2:
+            names.update(v.decode() for n, w, v in fields(value) if n == 3 and w == 2)
+    return names
+
+
 def active_map(assets):
     """(catalog-content.json list, name of the active map-*.dat)."""
     with open(os.path.join(assets, "catalog-content.json"), encoding="utf-8-sig") as handle:

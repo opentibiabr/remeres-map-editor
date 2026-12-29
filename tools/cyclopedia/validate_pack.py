@@ -110,17 +110,23 @@ def count_floor(assets, chunks, server, bounds):
     return colored, ghost, missing
 
 
-def import_coverage(path, ap, assets, minimap):
-    """(colored tiles, colored tiles the pack draws) for one server map, anywhere in the world."""
+def import_coverage(path, ap, assets, minimap, replaced):
+    """(colored tiles, colored tiles the pack draws) for one server map, anywhere in the world.
+
+    Tiles in replaced, which a later import owns, are left out; the tiles of this map are added to it.
+    """
     import numpy as np
 
     per_floor = collections.defaultdict(list)
+    own = set()
 
     def on_tile(x, y, z, items):
-        if mapkit.tile_color(ap, items) not in (0, mapkit.WATER_COLOR):
+        own.add((x, y, z))
+        if (x, y, z) not in replaced and mapkit.tile_color(ap, items) not in (0, mapkit.WATER_COLOR):
             per_floor[z].append((x, y))
 
     read_tiles(path, on_tile)
+    replaced |= own
     total = drawn = 0
     for z, positions in per_floor.items():
         xs, ys = np.array(positions).T
@@ -141,7 +147,8 @@ def import_coverage(path, ap, assets, minimap):
 def validate(assets, appearances_path, maps):
     """Print the report and return the list of failures (empty means the pack is good)."""
     failures = []
-    entries, raw_bounds = mapkit.map_catalog(os.path.join(assets, mapkit.active_map(assets)[1]))
+    map_file = os.path.join(assets, mapkit.active_map(assets)[1])
+    entries, raw_bounds = mapkit.map_catalog(map_file)
     top_left, bottom_right = raw_bounds[4], raw_bounds[5]
     bounds = (top_left.get(1, 0), top_left.get(2, 0), bottom_right.get(1, 0), bottom_right.get(2, 0))
     print(f"map bounds {bounds}")
@@ -150,7 +157,9 @@ def validate(assets, appearances_path, maps):
         print(f"{label}: {chunks} chunks, overlapping pairs = {pairs}")
         if pairs:
             failures.append(f"{label}: {pairs} overlapping chunk pairs")
-    absent = [e["file"] for e in entries if not os.path.isfile(os.path.join(assets, e["file"]))]
+    with open(map_file, "rb") as handle:
+        names = mapkit.referenced(handle.read())
+    absent = [name for name in names if not os.path.isfile(os.path.join(assets, name))]
     if absent:
         failures.append(f"{len(absent)} chunk files referenced by the map are absent")
 
@@ -168,8 +177,9 @@ def validate(assets, appearances_path, maps):
         if value > total * MAX_WRONG_SHARE:
             failures.append(f"{value} {name} tiles ({value / total:.1%})")
 
-    for path in maps[1:]:
-        count, drawn = import_coverage(path, ap, assets, minimap)
+    replaced = set()
+    for path in reversed(maps[1:]):  # the last import wins
+        count, drawn = import_coverage(path, ap, assets, minimap, replaced)
         share = drawn / count if count else 1.0
         print(f"imported {os.path.basename(path)}: {drawn} of {count} colored tiles drawn ({share:.2%})")
         if share < MIN_IMPORT_COVERAGE:

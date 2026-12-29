@@ -30,15 +30,6 @@ def digest(path):
     return value.hexdigest()
 
 
-def referenced(map_bytes, numbers=(3, 6)):
-    """File names referenced by the visual (3) and navigation (6) descriptors."""
-    names = set()
-    for number, wire, value in mapkit.fields(map_bytes):
-        if number in numbers and wire == 2:
-            names.update(v.decode() for n, w, v in mapkit.fields(value) if n == 3 and w == 2)
-    return names
-
-
 def listing(folder):
     """Relative paths of every file of a client folder, ignoring export backups."""
     result = set()
@@ -74,7 +65,7 @@ def finalize(export_client, published_client, drop_navigation=False, editor_boun
         json.dump(catalog, handle, indent=2)
     if new_name != name:
         os.remove(os.path.join(export_assets, new_name))
-    dropped = referenced(new, (6,)) - referenced(out) if drop_navigation else set()
+    dropped = mapkit.referenced(new, (6,)) - mapkit.referenced(out) if drop_navigation else set()
     for file_name in dropped:
         path = os.path.join(export_assets, file_name)
         if os.path.isfile(path):
@@ -84,7 +75,7 @@ def finalize(export_client, published_client, drop_navigation=False, editor_boun
     if os.path.isfile(added_package) and not os.path.isfile(os.path.join(published_client, "package.json")):
         os.remove(added_package)
 
-    missing = [f for f in referenced(out) if not os.path.isfile(os.path.join(export_assets, f))]
+    missing = [f for f in mapkit.referenced(out) if not os.path.isfile(os.path.join(export_assets, f))]
     before, after = listing(published_client), listing(export_client)
     different = (before ^ after) | {
         f for f in before & after

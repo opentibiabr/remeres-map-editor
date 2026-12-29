@@ -17,6 +17,7 @@
 
 #include "main.h"
 #include "lua_api_item.h"
+#include "lua_api.h"
 #include "../item.h"
 #include "../items.h"
 
@@ -62,9 +63,11 @@ namespace LuaAPI {
 
 			// Read/write properties
 			"count", sol::property(&Item::getCount, [require_u16](Item &item, int count) {
-				item.setSubtype(require_u16(count, "count"));
+				const uint16_t value = require_u16(count, "count");
+				markObjectForUndo(&item);
+				item.setSubtype(value);
 			}),
-			"subtype", sol::property([](const Item &item) -> int { return item.getSubtype(); }, [require_u16](Item &item, int subtype) { item.setSubtype(require_u16(subtype, "subtype")); }), "actionId", sol::property([](const Item &item) -> int { return item.getActionID(); }, [require_u16](Item &item, int aid) { item.setActionID(require_u16(aid, "actionId")); }), "uniqueId", sol::property([](const Item &item) -> int { return item.getUniqueID(); }, [require_u16](Item &item, int uid) { item.setUniqueID(require_u16(uid, "uniqueId")); }), "text", sol::property(&Item::getText, &Item::setText), "description", sol::property(&Item::getDescription, &Item::setDescription),
+			"subtype", sol::property([](const Item &item) -> int { return item.getSubtype(); }, [require_u16](Item &item, int subtype) { const uint16_t value = require_u16(subtype, "subtype"); markObjectForUndo(&item); item.setSubtype(value); }), "actionId", sol::property([](const Item &item) -> int { return item.getActionID(); }, [require_u16](Item &item, int aid) { const uint16_t value = require_u16(aid, "actionId"); markObjectForUndo(&item); item.setActionID(value); }), "uniqueId", sol::property([](const Item &item) -> int { return item.getUniqueID(); }, [require_u16](Item &item, int uid) { const uint16_t value = require_u16(uid, "uniqueId"); markObjectForUndo(&item); item.setUniqueID(value); }), "text", sol::property(&Item::getText, [](Item &item, const std::string &text) { markObjectForUndo(&item); item.setText(text); }), "description", sol::property(&Item::getDescription, [](Item &item, const std::string &description) { markObjectForUndo(&item); item.setDescription(description); }),
 
 			// Selection
 			"isSelected", sol::property(&Item::isSelected), "select", &Item::select, "deselect", &Item::deselect,
@@ -76,7 +79,7 @@ namespace LuaAPI {
 			"zOrder", sol::property(&Item::getTopOrder),
 
 			// Methods
-			"clone", [](const Item &item) { return item.deepCopy(); }, "rotate", &Item::doRotate,
+			"clone", [](const Item &item) { return item.deepCopy(); }, "rotate", [](Item &item) { markObjectForUndo(&item); item.doRotate(); },
 
 			"getName", [](int id) -> std::string {  
 			if (g_items[id].id != 0) {  

@@ -25,6 +25,7 @@
 
 #include "action.h"
 #include "selection.h"
+#include "autosave.h"
 
 class BaseMap;
 class CopyBuffer;
@@ -48,6 +49,7 @@ public:
 	// Public members
 	CopyBuffer &copybuffer;
 	GroundBrush* replace_brush;
+	AutosaveState autosave;
 
 public: // Functions
 	// Live Server handling
@@ -72,10 +74,17 @@ public: // Functions
 	void SendNodeRequests();
 
 	bool hasChanges() const;
+	// False when the map file could not be read; the editor then holds an empty map
+	bool isMapOpened() const {
+		return map_opened;
+	}
 	void clearChanges();
 
 	// Map handling
-	void saveMap(FileName filename, bool showdialog); // "" means default filename
+	bool saveMap(FileName filename, bool showdialog); // "" means default filename; false when nothing was written
+	// Points a map loaded from a recovery copy back at the file it was copied from
+	// (empty for a map that was never saved) and marks it as changed
+	void adoptRecoveredMap(const wxString &originalPath, const wxString &mapName);
 
 	Map &getMap() noexcept {
 		return map;
@@ -165,6 +174,7 @@ protected:
 
 private:
 	friend class MapCanvas;
+	bool map_opened = false;
 	Map map;
 	Selection selection;
 	ActionQueue* actionQueue;
@@ -187,12 +197,6 @@ inline void Editor::undraw(const PositionVector &posvec, bool alt) {
 }
 inline void Editor::undraw(const PositionVector &todraw, PositionVector &toborder, bool alt) {
 	drawInternal(todraw, toborder, alt, false);
-}
-
-inline void Editor::ensureBackupDirectoryExists(const std::string &backup_path) {
-	if (!std::filesystem::exists(backup_path)) {
-		std::filesystem::create_directory(backup_path);
-	}
 }
 
 #endif

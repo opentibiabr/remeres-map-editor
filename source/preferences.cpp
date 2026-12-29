@@ -119,6 +119,11 @@ wxNotebookPage* PreferencesWindow::CreateGeneralPage() {
 	always_make_backup_chkbox->SetValue(g_settings.getInteger(Config::ALWAYS_MAKE_BACKUP) == 1);
 	sizer->Add(always_make_backup_chkbox, 0, wxLEFT | wxTOP, 5);
 
+	autosave_chkbox = newd wxCheckBox(general_page, wxID_ANY, "Autosave recovery copies of unsaved maps");
+	autosave_chkbox->SetValue(g_settings.getInteger(Config::AUTOSAVE_ENABLED) == 1);
+	autosave_chkbox->SetToolTip("Every few minutes, save a copy of each map with unsaved changes to the editor's own folder. Your map files are not touched. If the editor or the computer stops unexpectedly, the editor offers the copy the next time it starts.");
+	sizer->Add(autosave_chkbox, 0, wxLEFT | wxTOP, 5);
+
 	update_check_on_startup_chkbox = newd wxCheckBox(general_page, wxID_ANY, "Check for updates on startup");
 	update_check_on_startup_chkbox->SetValue(g_settings.getInteger(Config::USE_UPDATER) == 1);
 	sizer->Add(update_check_on_startup_chkbox, 0, wxLEFT | wxTOP, 5);
@@ -167,6 +172,11 @@ wxNotebookPage* PreferencesWindow::CreateGeneralPage() {
 	delete_backup_days_spin = newd wxSpinCtrl(general_page, wxID_ANY, i2ws(g_settings.getInteger(Config::DELETE_BACKUP_DAYS)), wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0, 365);
 	grid_sizer->Add(delete_backup_days_spin, 0);
 	SetWindowToolTip(tmptext, delete_backup_days_spin, "Configure the number of days after which backups will be automatically deleted.");
+
+	grid_sizer->Add(tmptext = newd wxStaticText(general_page, wxID_ANY, "Autosave every X minutes: "), 0);
+	autosave_interval_spin = newd wxSpinCtrl(general_page, wxID_ANY, i2ws(g_settings.getInteger(Config::AUTOSAVE_INTERVAL)), wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 1, 60);
+	grid_sizer->Add(autosave_interval_spin, 0);
+	SetWindowToolTip(tmptext, autosave_interval_spin, "How often a recovery copy of a map with unsaved changes is saved. The copy waits until you pause editing for a few seconds.");
 
 	sizer->Add(grid_sizer, 0, wxALL, 5);
 	sizer->AddSpacer(10);
@@ -280,6 +290,25 @@ wxNotebookPage* PreferencesWindow::CreateEditorPage() {
 	merge_paste_chkbox->SetValue(g_settings.getBoolean(Config::MERGE_PASTE));
 	merge_paste_chkbox->SetToolTip("Pasted tiles won't replace already placed tiles.");
 	sizer->Add(merge_paste_chkbox, 0, wxLEFT | wxTOP, 5);
+
+	wxStaticBoxSizer* commands_sizer = newd wxStaticBoxSizer(wxVERTICAL, editor_page, "Commands");
+	wxFlexGridSizer* commands_grid = newd wxFlexGridSizer(2, 5, 10);
+	commands_grid->AddGrowableCol(1);
+	const auto addCommandText = [&](const wxString &label, const wxString &tooltip, uint32_t setting) {
+		wxStaticText* text = newd wxStaticText(commands_sizer->GetStaticBox(), wxID_ANY, label);
+		wxTextCtrl* control = newd wxTextCtrl(commands_sizer->GetStaticBox(), wxID_ANY, wxstr(g_settings.getString(setting)));
+		text->SetToolTip(tooltip);
+		control->SetToolTip(tooltip);
+		commands_grid->Add(text, wxSizerFlags(0).CenterVertical());
+		commands_grid->Add(control, wxSizerFlags(1).Expand());
+		return control;
+	};
+	const wxString command_rules = "It runs in the folder of the map, and {map} stands for the full path of the map. Leave it empty to run nothing.";
+	command_before_open_text = addCommandText("Before opening:", "A program to run before a map is opened, for example one that creates the map file. " + command_rules, Config::COMMAND_BEFORE_OPEN);
+	command_after_save_text = addCommandText("After saving:", "A program to run after a map is saved. What it prints is shown in the Command Output window. " + command_rules, Config::COMMAND_AFTER_SAVE);
+	map_commands_pattern_text = addCommandText("Only for maps:", "The commands run only when the full path of the map matches this, for example */world/*.otbm. * stands for any text.", Config::MAP_COMMANDS_PATTERN);
+	commands_sizer->Add(commands_grid, wxSizerFlags(1).Expand().Border(wxALL, 5));
+	sizer->Add(commands_sizer, wxSizerFlags(0).Expand().Border(wxALL, 5));
 
 	editor_page->SetSizerAndFit(sizer);
 
@@ -697,6 +726,8 @@ void PreferencesWindow::Apply() {
 	g_settings.setInteger(Config::WORKER_THREADS, worker_threads_spin->GetValue());
 	g_settings.setInteger(Config::REPLACE_SIZE, replace_size_spin->GetValue());
 	g_settings.setInteger(Config::DELETE_BACKUP_DAYS, delete_backup_days_spin->GetValue());
+	g_settings.setInteger(Config::AUTOSAVE_ENABLED, autosave_chkbox->GetValue());
+	g_settings.setInteger(Config::AUTOSAVE_INTERVAL, autosave_interval_spin->GetValue());
 	g_settings.setInteger(Config::COPY_POSITION_FORMAT, position_format->GetSelection());
 	g_settings.setInteger(Config::COPY_AREA_FORMAT, area_format->GetSelection());
 	if (g_settings.getBoolean(Config::SHOW_TILESET_EDITOR) != enable_tileset_editing_chkbox->GetValue()) {
@@ -719,6 +750,9 @@ void PreferencesWindow::Apply() {
 	g_settings.setInteger(Config::RAW_LIKE_SIMONE, allow_multiple_orderitems_chkbox->GetValue());
 	g_settings.setInteger(Config::MERGE_MOVE, merge_move_chkbox->GetValue());
 	g_settings.setInteger(Config::MERGE_PASTE, merge_paste_chkbox->GetValue());
+	g_settings.setString(Config::COMMAND_BEFORE_OPEN, nstr(command_before_open_text->GetValue()));
+	g_settings.setString(Config::COMMAND_AFTER_SAVE, nstr(command_after_save_text->GetValue()));
+	g_settings.setString(Config::MAP_COMMANDS_PATTERN, nstr(map_commands_pattern_text->GetValue()));
 
 	// Graphics
 	if (icon_background_choice->GetSelection() == 0) {

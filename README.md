@@ -8,6 +8,7 @@ Getting Started
 =========
 * [Wiki](https://github.com/opentibiabr/remeres-map-editor/wiki).
 * [Cyclopedia export documentation](docs/static-data.md).
+* [Commands before opening and after saving a map](docs/map-commands.md).
 
 I want to contribute
 ====================

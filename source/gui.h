@@ -136,7 +136,6 @@ public: // dtor and ctor
 	~GUI();
 
 private:
-	bool batch_mode = false;
 	GUI(const GUI &g_gui); // Don't copy me
 	GUI &operator=(const GUI &g_gui); // Don't assign me
 	bool operator==(const GUI &g_gui); // Don't compare me
@@ -196,6 +195,9 @@ public:
 	 * Destroys (hides) the current loading bar.
 	 */
 	void DestroyLoadBar();
+	bool IsLoadBarShown() const noexcept {
+		return progressBar != nullptr;
+	}
 
 	void UpdateMenubar();
 
@@ -232,14 +234,15 @@ public:
 	bool IsAsyncSqliteBootstrapRunning() const;
 	void StartAsyncSqliteBootstrapImport();
 
-	// Command-line runs answer prompts without showing them and write the text to the log instead.
-	void SetBatchMode(bool enabled) noexcept {
-		batch_mode = enabled;
+	// A headless run (command-line export) logs dialogs instead of waiting for an answer: questions
+	// get the given answer, messages "OK", and list dialogs only log their lines
+	void SetHeadless(bool value, long answer = wxID_NO) {
+		headless = value;
+		headless_answer = answer;
 	}
-	bool IsBatchMode() const noexcept {
-		return batch_mode;
+	bool IsHeadless() const {
+		return headless;
 	}
-
 	long PopupDialog(wxWindow* parent, wxString title, wxString text, long style, wxString configsavename = wxEmptyString, uint32_t configsavevalue = 0);
 	long PopupDialog(wxString title, wxString text, long style, wxString configsavename = wxEmptyString, uint32_t configsavevalue = 0);
 
@@ -260,6 +263,9 @@ public:
 	// Search Results
 	SearchResultWindow* ShowSearchWindow();
 	void HideSearchWindow();
+	SearchResultWindow* ShowCommandOutputWindow();
+	// Clears the command output window when it exists, without opening it
+	void ClearCommandOutputWindow();
 
 	ActionsHistoryWindow* ShowActionsWindow();
 	void HideActionsWindow();
@@ -389,21 +395,25 @@ public:
 	Map &GetCurrentMap();
 	int GetOpenMapCount();
 	bool ShouldSave();
-	void SaveCurrentMap(FileName filename, bool showdialog); // "" means default filename
-	void SaveCurrentMap(bool showdialog = true) {
-		SaveCurrentMap(wxString(""), showdialog);
+	// Returns false when the map or one of its files could not be written
+	bool SaveCurrentMap(FileName filename, bool showdialog); // "" means default filename
+	bool SaveCurrentMap(bool showdialog = true) {
+		return SaveCurrentMap(wxString(""), showdialog);
 	}
 	bool NewMap();
 	void OpenMap();
 	void SaveMap();
 	void SaveMapAs();
 	bool LoadMap(const FileName &fileName);
+	// Opens an autosave copy and points it back at the map file it was taken from
+	bool LoadRecoveredMap(const FileName &copyFile, const wxString &originalPath, const wxString &mapName);
 	const MapVersion &getLoadedMapVersion() const {
 		return m_loadedMapVersion;
 	}
 
 protected:
 	bool LoadDataFiles(wxString &error, wxArrayString &warnings);
+	bool OpenMapFile(const FileName &fileName, const wxString* recoveredPath, const wxString &recoveredName);
 
 	//=========================================================================
 	// Palette Interface
@@ -439,6 +449,8 @@ protected:
 	//=========================================================================
 public:
 	wxString m_dataDirectory;
+	bool headless = false;
+	long headless_answer = wxID_NO;
 	wxAuiManager* aui_manager;
 	MapTabbook* tabbook;
 	MainFrame* root; // The main frame
@@ -448,6 +460,7 @@ public:
 	MinimapWindow* minimap;
 	DCButton* gem; // The small gem in the lower-right corner
 	SearchResultWindow* search_result_window;
+	SearchResultWindow* command_output_window;
 	ActionsHistoryWindow* actions_history_window;
 	LuaScriptsWindow* script_manager_window;
 	GraphicManager gfx;

@@ -52,6 +52,11 @@ def imported_maps(main_map, import_dir):
     return sorted(glob.glob(os.path.join(glob.escape(folder), "*.otbm")))
 
 
+def inside(path, folder):
+    path, folder = (os.path.normcase(os.path.realpath(p)) for p in (path, folder))
+    return path == folder or path.startswith(os.path.join(folder, ""))
+
+
 def editor_command(editor, client, main_map, imports):
     command = [editor, "--export-cyclopedia", os.path.join(client, "assets"), main_map, "--assets", client]
     for path in imports:
@@ -65,6 +70,8 @@ def run_editor(editor, client, main_map, imports, version, log_path):
         with open(package, "w", encoding="utf-8") as handle:
             json.dump({"version": version}, handle)
     catalog = os.path.join(client, "assets", "catalog-content.json")
+    # A known old time, so any write by the editor changes it even with coarse timestamps
+    os.utime(catalog, ns=(0, 0))
     before = os.stat(catalog).st_mtime_ns
     with open(log_path, "w") as log:
         try:
@@ -96,6 +103,8 @@ def main(argv=None):
     main_map, appearances, published, out = (
         os.path.abspath(p) for p in (args.main_map, args.appearances, args.published, args.out))
     client = os.path.join(out, "client")
+    if inside(out, published):
+        raise SystemExit(f"--out must be outside the published client folder: {out}")
     for path in (main_map, appearances, os.path.join(published, "assets", "catalog-content.json")):
         if not os.path.isfile(path):
             raise SystemExit(f"not found: {path}")

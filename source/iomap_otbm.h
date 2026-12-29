@@ -150,9 +150,14 @@ public:
 	const StaticHouseExportReport &getLastStaticHouseExportReport() const {
 		return staticHouseExportReport_;
 	}
+	// Spawn, house, zone and npc files the last saveMap(Map&, const FileName&) could not write
+	const std::vector<std::string> &getUnsavedAuxiliaryFiles() const {
+		return unsavedAuxiliaryFiles_;
+	}
 
 private:
 	StaticHouseExportReport staticHouseExportReport_;
+	std::vector<std::string> unsavedAuxiliaryFiles_;
 
 protected:
 	static bool getVersionInfo(NodeFileReadHandle* f, MapVersion &out_ver);
@@ -166,6 +171,9 @@ protected:
 	bool loadSpawnsNpc(Map &map, pugi::xml_document &doc);
 	bool loadZones(Map &map, const FileName &dir);
 	bool loadZones(Map &map, pugi::xml_document &doc);
+	void rememberUnloadedFile(Map &map, const FileName &filename, const pugi::xml_parse_result &result);
+	bool isUnloadedFile(const Map &map, const wxString &filepath) const;
+	bool keepUnloadedFile(const Map &map, const wxString &filepath);
 
 	virtual bool saveMap(Map &map, NodeFileWriteHandle &handle);
 	bool saveSpawns(Map &map, const FileName &dir);

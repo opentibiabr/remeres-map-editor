@@ -97,13 +97,13 @@ class PackToolsTest(unittest.TestCase):
         self.assertEqual(quiet(finalize_pack.finalize, str(self.export), str(self.published)), [])
         data, bounds = self.active()
         self.assertEqual((bounds[4][1], bounds[5][1]), (10, 20))
-        self.assertEqual(finalize_pack.referenced(data), {"minimap-new", "navigation-new"})
+        self.assertEqual(mapkit.referenced(data), {"minimap-new", "navigation-new"})
 
     def test_drops_navigation_and_keeps_editor_bounds_on_request(self):
         self.assertEqual(quiet(finalize_pack.finalize, str(self.export), str(self.published), True, True), [])
         data, bounds = self.active()
         self.assertEqual((bounds[4][1], bounds[5][1]), (1, 99))
-        self.assertEqual(finalize_pack.referenced(data), {"minimap-new"})
+        self.assertEqual(mapkit.referenced(data), {"minimap-new"})
         self.assertFalse((self.export / "assets" / "navigation-new").exists())
 
     def test_reports_changes_outside_map_data_and_missing_files(self):
@@ -145,6 +145,13 @@ class PackToolsTest(unittest.TestCase):
         self.assertEqual(command.count("--import"), 2)
 
 
+    def test_output_folder_must_be_outside_the_published_one(self):
+        published = str(self.published)
+        self.assertTrue(export_map_pack.inside(str(self.published / "work"), published))
+        self.assertTrue(export_map_pack.inside(published, published))
+        self.assertFalse(export_map_pack.inside(published + "-new", published))
+
+
 @unittest.skipUnless(IMAGING, "numpy and Pillow are required")
 class ValidatorTest(unittest.TestCase):
     """One colored tile at (1003, 2004, 7), drawn by a chunk placed at (1000, 2000)."""
@@ -160,7 +167,7 @@ class ValidatorTest(unittest.TestCase):
         area = node(4, struct.pack("<HHB", 1000, 2000, 7), tile)
         (self.root / "main.otbm").write_bytes(b"OTBM" + node(0, b"", node(2, b"", area)))
 
-    def run_validator(self, drawn_at, bottom_right=(1599, 2599, 7), covered_with=None):
+    def run_validator(self, drawn_at, bottom_right=(1599, 2599, 7), covered_with=None, imports=(), navigation=()):
         from PIL import Image
 
         image = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
@@ -173,11 +180,12 @@ class ValidatorTest(unittest.TestCase):
             cover = io.BytesIO()
             image.save(cover, "PNG")
             chunks["minimap-b.png"] = cover.getvalue()
-        data = map_data([descriptor(2, 1000, 2000, 7, name, 256) for name in chunks], [], (0, 0, 0), bottom_right)
+        data = map_data([descriptor(2, 1000, 2000, 7, name, 256) for name in chunks], navigation, (0, 0, 0),
+                        bottom_right)
         client = self.root / f"client-{len(list(self.root.iterdir()))}"
         write_client(client, data, chunks)
         return quiet(validate_pack.validate, str(client / "assets"), str(self.root / "appearances.dat"),
-                     [str(self.root / "main.otbm")])
+                     [str(self.root / "main.otbm"), *imports])
 
     def test_accepts_a_chunk_that_matches_the_map(self):
         self.assertEqual(self.run_validator((3, 4)), [])
@@ -191,6 +199,24 @@ class ValidatorTest(unittest.TestCase):
         failures = " ".join(self.run_validator((3, 4), covered_with=mapkit.WATER_COLOR))
         self.assertIn("overlapping", failures)
         self.assertIn("missing", failures)
+
+    def test_rejects_a_missing_navigation_file(self):
+        failures = self.run_validator((3, 4), navigation=[descriptor(2, 1000, 2000, 7, "navigation-gone")])
+        self.assertIn("absent", " ".join(failures))
+
+    def test_a_tile_replaced_by_a_later_import_is_not_expected(self):
+        node = lambda kind, props, children=b"": b"\xfe" + bytes([kind]) + props + children + b"\xff"
+        ground = lambda item_id, color: message(1, number(1, item_id) + message(
+            3, message(1, b"") + message(30, number(1, color))))
+        (self.root / "appearances.dat").write_bytes(ground(100, 24) + ground(101, mapkit.WATER_COLOR))
+        paths = []
+        for name, item_id in (("a.otbm", 100), ("b.otbm", 101)):
+            tile = node(5, bytes([9, 9, 9]) + struct.pack("<H", item_id))
+            area = node(4, struct.pack("<HHB", 1000, 2000, 7), tile)
+            (self.root / name).write_bytes(b"OTBM" + node(0, b"", node(2, b"", area)))
+            paths.append(str(self.root / name))
+        self.assertEqual(self.run_validator((3, 4), imports=paths), [])
+        self.assertIn("a.otbm only", " ".join(self.run_validator((3, 4), imports=paths[:1])))
 
     def test_memory_follows_the_tiles_not_the_size_of_the_bounds(self):
         self.assertEqual(self.run_validator((3, 4), (65000, 65000, 7)), [])

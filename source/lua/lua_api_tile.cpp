@@ -38,6 +38,23 @@
 
 namespace LuaAPI {
 
+	// Hands a tile's item, creature or spawn to a script, remembering its tile
+	// so that a change to it inside app.transaction can be undone.
+	template <typename T>
+	static T* handOut(Tile* tile, T* object) {
+		if (object) {
+			noteTileObject(object, tile);
+		}
+		return object;
+	}
+
+	// Drops the monsters of a tile from the handed-out objects before they are deleted
+	static void forgetTileMonsters(const Tile* tile) {
+		for (const Monster* monster : tile->monsters) {
+			forgetTileObject(monster);
+		}
+	}
+
 	// Helper to get items as a Lua table
 	static sol::table getTileItems(Tile* tile, sol::this_state ts) {
 		sol::state_view lua(ts);
@@ -50,7 +67,7 @@ namespace LuaAPI {
 		int idx = 1;
 		for (Item* item : tile->items) {
 			if (item) {
-				items[idx++] = item;
+				items[idx++] = handOut(tile, item);
 			}
 		}
 		return items;
@@ -92,23 +109,23 @@ namespace LuaAPI {
 			return false;
 		}
 
+		// An item from another tile stays where it is, and keeps its own tile for undo
+		const bool isGround = tile->ground == itemToRemove;
+		if (!isGround && std::ranges::find(tile->items, itemToRemove) == tile->items.end()) {
+			return false;
+		}
+
 		// Mark tile for undo before modification
 		markTileForUndo(tile);
 
-		// Find and remove the item
-		if (tile->removeItem(itemToRemove)) {
-			tile->modify();
-			return true;
-		}
-
-		// Check if it's the ground
-		if (tile->ground == itemToRemove) {
+		forgetTileObject(itemToRemove);
+		if (isGround) {
 			tile->clearGround();
-			tile->modify();
-			return true;
+		} else {
+			tile->removeItem(itemToRemove);
 		}
-
-		return false;
+		tile->modify();
+		return true;
 	}
 
 	// Set creature on tile
@@ -127,6 +144,7 @@ namespace LuaAPI {
 		markTileForUndo(tile);
 
 		// Remove existing monsters
+		forgetTileMonsters(tile);
 		tile->clearMonsters();
 
 		// Create new monster
@@ -154,6 +172,7 @@ namespace LuaAPI {
 			return false;
 		}
 		markTileForUndo(tile);
+		forgetTileMonsters(tile);
 		tile->clearMonsters();
 		tile->modify();
 		return true;
@@ -177,6 +196,7 @@ namespace LuaAPI {
 
 		// Remove existing spawn from map metadata
 		if (tile->spawnMonster) {
+			noteSpawnCoverage(tile, -1);
 			map.removeSpawnMonster(tile);
 			tile->clearSpawnMonster();
 		}
@@ -194,6 +214,7 @@ namespace LuaAPI {
 
 		// Register new spawn with map
 		map.addSpawnMonster(tile);
+		noteSpawnCoverage(tile, +1);
 
 		tile->modify();
 		return tile->spawnMonster;
@@ -216,8 +237,10 @@ namespace LuaAPI {
 		Map &map = editor->getMap();
 
 		// Remove spawn from map metadata
+		noteSpawnCoverage(tile, -1);
 		map.removeSpawnMonster(tile);
 
+		forgetTileObject(tile->spawnMonster);
 		tile->clearSpawnMonster();
 		tile->modify();
 		return true;
@@ -346,7 +369,7 @@ namespace LuaAPI {
 			"z", sol::property([](Tile* tile) { return tile ? tile->getZ() : 0; }),
 
 			// Ground (read/write)
-			"ground", sol::property([](Tile* tile) -> Item* { return tile ? tile->ground : nullptr; }, setTileGround),
+			"ground", sol::property([](Tile* tile) -> Item* { return tile ? handOut(tile, tile->ground) : nullptr; }, setTileGround),
 			"hasGround", sol::property([](Tile* tile) { return tile && tile->hasGround(); }),
 
 			// Items collection (read-only - use addItem/removeItem to modify)
@@ -392,21 +415,21 @@ namespace LuaAPI {
 } },
 
 			// Creature and Spawn (read-only access, use methods to modify)
-			"creature", sol::property([](Tile* tile) -> Monster* { return (tile && !tile->monsters.empty()) ? tile->monsters.back() : nullptr; }),
-			"spawn", sol::property([](Tile* tile) -> SpawnMonster* { return tile ? tile->spawnMonster : nullptr; }),
+			"creature", sol::property([](Tile* tile) -> Monster* { return (tile && !tile->monsters.empty()) ? handOut(tile, tile->monsters.back()) : nullptr; }),
+			"spawn", sol::property([](Tile* tile) -> SpawnMonster* { return tile ? handOut(tile, tile->spawnMonster) : nullptr; }),
 			"hasCreature", sol::property([](Tile* tile) { return tile && !tile->monsters.empty(); }),
 			"hasSpawn", sol::property([](Tile* tile) { return tile && tile->spawnMonster != nullptr; }),
 
 			// Creature methods
-			"setCreature", sol::overload([](Tile* tile, const std::string &name) -> Monster* { return setTileCreature(tile, name, sol::nullopt, sol::nullopt); }, [](Tile* tile, const std::string &name, int spawnTime) -> Monster* { return setTileCreature(tile, name, spawnTime, sol::nullopt); }, [](Tile* tile, const std::string &name, int spawnTime, int direction) -> Monster* { return setTileCreature(tile, name, spawnTime, direction); }),
+			"setCreature", sol::overload([](Tile* tile, const std::string &name) -> Monster* { return handOut(tile, setTileCreature(tile, name, sol::nullopt, sol::nullopt)); }, [](Tile* tile, const std::string &name, int spawnTime) -> Monster* { return handOut(tile, setTileCreature(tile, name, spawnTime, sol::nullopt)); }, [](Tile* tile, const std::string &name, int spawnTime, int direction) -> Monster* { return handOut(tile, setTileCreature(tile, name, spawnTime, direction)); }),
 			"removeCreature", removeTileCreature,
 
 			// Spawn methods
-			"setSpawn", sol::overload([](Tile* tile) -> SpawnMonster* { return setTileSpawn(tile, sol::nullopt); }, [](Tile* tile, int size) -> SpawnMonster* { return setTileSpawn(tile, size); }),
+			"setSpawn", sol::overload([](Tile* tile) -> SpawnMonster* { return handOut(tile, setTileSpawn(tile, sol::nullopt)); }, [](Tile* tile, int size) -> SpawnMonster* { return handOut(tile, setTileSpawn(tile, size)); }),
 			"removeSpawn", removeTileSpawn,
 
 			// Methods
-			"addItem", sol::overload([](Tile* tile, int itemId) -> Item* { return addItemToTile(tile, itemId, sol::nullopt); }, [](Tile* tile, int itemId, int count) -> Item* { return addItemToTile(tile, itemId, count); }),
+			"addItem", sol::overload([](Tile* tile, int itemId) -> Item* { return handOut(tile, addItemToTile(tile, itemId, sol::nullopt)); }, [](Tile* tile, int itemId, int count) -> Item* { return handOut(tile, addItemToTile(tile, itemId, count)); }),
 			"removeItem", removeItemFromTile,
 			"applyBrush", applyBrushToTile,
 			"borderize", [](Tile* tile) {  
@@ -514,15 +537,15 @@ namespace LuaAPI {
 				if (!tile){ return nullptr;
 }
 				// Lua uses 1-based indexing
-				return tile->getItemAt(index - 1); },
+				return handOut(tile, tile->getItemAt(index - 1)); },
 
-			"getTopItem", [](Tile* tile) -> Item* { return tile ? tile->getTopItem() : nullptr; },
+			"getTopItem", [](Tile* tile) -> Item* { return tile ? handOut(tile, tile->getTopItem()) : nullptr; },
 
-			"getWall", [](Tile* tile) -> Item* { return tile ? tile->getWall() : nullptr; },
+			"getWall", [](Tile* tile) -> Item* { return tile ? handOut(tile, tile->getWall()) : nullptr; },
 
-			"getTable", [](Tile* tile) -> Item* { return tile ? tile->getTable() : nullptr; },
+			"getTable", [](Tile* tile) -> Item* { return tile ? handOut(tile, tile->getTable()) : nullptr; },
 
-			"getCarpet", [](Tile* tile) -> Item* { return tile ? tile->getCarpet() : nullptr; },
+			"getCarpet", [](Tile* tile) -> Item* { return tile ? handOut(tile, tile->getCarpet()) : nullptr; },
 
 			// String representation
 			sol::meta_function::to_string, [](Tile* tile) {

@@ -196,6 +196,8 @@ target_sources(
           add_tileset_window.cpp
           application.cpp
           artprovider.cpp
+          autosave.cpp
+          autosave_folder.cpp
           basemap.cpp
           bitmap_to_map_window.cpp
           bitmap_to_map_converter.cpp
@@ -268,6 +270,7 @@ target_sources(
           main_menubar.cpp
           main_toolbar.cpp
           map.cpp
+          map_commands.cpp
           map_display.cpp
           map_drawer.cpp
           map_region.cpp

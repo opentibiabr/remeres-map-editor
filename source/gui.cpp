@@ -41,9 +41,11 @@
 #include "welcome_dialog.h"
 #include "spawn_npc_brush.h"
 #include "actions_history_window.h"
+#include "map_commands.h"
 #include "lua/lua_scripts_window.h"
 #include "sprite_appearances.h"
 #include "preferences.h"
+#include "autosave.h"
 
 #include "live_client.h"
 #include "live_tab.h"
@@ -73,6 +75,7 @@ GUI::GUI() :
 	minimap(nullptr),
 	gem(nullptr),
 	search_result_window(nullptr),
+	command_output_window(nullptr),
 	actions_history_window(nullptr),
 	script_manager_window(nullptr),
 	secondary_map(nullptr),
@@ -420,12 +423,13 @@ void GUI::unloadMapWindow() {
 	g_npcs.clear();
 }
 
-void GUI::SaveCurrentMap(FileName filename, bool showdialog) {
+bool GUI::SaveCurrentMap(FileName filename, bool showdialog) {
+	bool saved = false;
 	MapTab* mapTab = GetCurrentMapTab();
 	if (mapTab) {
 		Editor* editor = mapTab->GetEditor();
 		if (editor) {
-			editor->saveMap(filename, showdialog);
+			saved = editor->saveMap(filename, showdialog);
 
 			const std::string &filename = editor->getMap().getFilename();
 			const Position &position = mapTab->GetScreenCenterPosition();
@@ -433,12 +437,17 @@ void GUI::SaveCurrentMap(FileName filename, bool showdialog) {
 			stream << position;
 			g_settings.setString(Config::RECENT_EDITED_MAP_PATH, filename);
 			g_settings.setString(Config::RECENT_EDITED_MAP_POSITION, stream.str());
+
+			if (saved) {
+				MapCommands::afterSave(FileName(wxstr(filename)));
+			}
 		}
 	}
 
 	UpdateTitle();
 	root->UpdateMenubar();
 	root->Refresh();
+	return saved;
 }
 
 bool GUI::IsEditorOpen() const {
@@ -548,9 +557,21 @@ void GUI::SaveMapAs() {
 }
 
 bool GUI::LoadMap(const FileName &fileName) {
+	return OpenMapFile(fileName, nullptr, wxEmptyString);
+}
+
+bool GUI::LoadRecoveredMap(const FileName &copyFile, const wxString &originalPath, const wxString &mapName) {
+	return OpenMapFile(copyFile, &originalPath, mapName);
+}
+
+bool GUI::OpenMapFile(const FileName &fileName, const wxString* recoveredPath, const wxString &recoveredName) {
 	rme::bindPooledObjectOwnerThread();
 
 	FinishWelcomeDialog();
+
+	if (!MapCommands::beforeOpen(fileName)) {
+		return false;
+	}
 
 	if (GetCurrentEditor() && !GetCurrentMap().hasChanged() && !GetCurrentMap().hasFile()) {
 		g_gui.CloseCurrentEditor();
@@ -569,16 +590,36 @@ bool GUI::LoadMap(const FileName &fileName) {
 
 	rme::dumpPooledObjectStats();
 
+	// A recovered copy is saved to the map file it was taken from
+	FileName mapFile = fileName;
+	if (recoveredPath) {
+		// Never point a copy that did not load at the real map file
+		if (editor->getMap().getFilename() != nstr(fileName.GetFullPath())) {
+			const wxString error = editor->getLoaderError();
+			delete editor;
+			PopupDialog(root, "Error!", "Could not open the recovery copy " + fileName.GetFullPath() + (error.empty() ? wxString() : "\n" + error), wxOK);
+			return false;
+		}
+		editor->adoptRecoveredMap(*recoveredPath, recoveredName);
+		if (!recoveredPath->empty()) {
+			mapFile = FileName(*recoveredPath);
+		}
+	} else {
+		g_autosave.OnMapOpened(*editor);
+	}
+
 	auto* mapTab = newd MapTab(tabbook, editor);
 	mapTab->OnSwitchEditorMode(mode);
 
-	root->AddRecentFile(fileName);
+	if (!recoveredPath || !recoveredPath->empty()) {
+		root->AddRecentFile(mapFile);
+	}
 
 	mapTab->GetView()->FitToMap();
 	UpdateTitle();
 	ListDialog("Map loader errors", mapTab->GetMap()->getWarnings());
 	// Npc and monsters
-	root->DoQueryImportCreatures(fileName);
+	root->DoQueryImportCreatures(mapFile);
 
 	FitViewToMap(mapTab);
 	root->UpdateMenubar();
@@ -586,7 +627,7 @@ bool GUI::LoadMap(const FileName &fileName) {
 	std::string path = g_settings.getString(Config::RECENT_EDITED_MAP_PATH);
 	if (!path.empty()) {
 		FileName file(path);
-		if (file == fileName) {
+		if (file == mapFile) {
 			std::istringstream stream(g_settings.getString(Config::RECENT_EDITED_MAP_POSITION));
 			Position position;
 			stream >> position;
@@ -901,6 +942,23 @@ SearchResultWindow* GUI::ShowSearchWindow() {
 	return search_result_window;
 }
 
+void GUI::ClearCommandOutputWindow() {
+	if (command_output_window) {
+		command_output_window->Clear();
+	}
+}
+
+SearchResultWindow* GUI::ShowCommandOutputWindow() {
+	if (!command_output_window) {
+		command_output_window = newd SearchResultWindow(root);
+		aui_manager->AddPane(command_output_window, wxAuiPaneInfo().Caption("Command Output").Bottom().BestSize(600, 200));
+	} else {
+		aui_manager->GetPane(command_output_window).Show();
+	}
+	aui_manager->Update();
+	return command_output_window;
+}
+
 ActionsHistoryWindow* GUI::ShowActionsWindow() {
 	if (!actions_history_window) {
 		actions_history_window = new ActionsHistoryWindow(root);
@@ -1136,6 +1194,10 @@ void GUI::CreateLoadBar(wxString message, bool canCancel, bool appModal) {
 	progressFrom = 0;
 	progressTo = 100;
 	currentProgress = -1;
+
+	if (headless) {
+		return;
+	}
 
 	const long style = (appModal ? wxPD_APP_MODAL : 0) | wxPD_SMOOTH | (canCancel ? wxPD_CAN_ABORT : 0);
 	progressBar = newd wxGenericProgressDialog("Loading", progressText + " (0%)", 100, root, style);
@@ -1980,9 +2042,9 @@ long GUI::PopupDialog(wxWindow* parent, wxString title, wxString text, long styl
 		return wxID_ANY;
 	}
 
-	if (batch_mode) {
-		spdlog::warn("[batch] {}: {}", std::string(title.ToUTF8()), std::string(text.ToUTF8()));
-		return (style & wxYES) != 0 ? wxID_YES : wxID_OK;
+	if (headless) {
+		spdlog::warn("[{}] {}", nstr(title), nstr(text));
+		return (style & (wxYES_NO | wxCANCEL)) ? headless_answer : wxID_OK;
 	}
 
 	wxMessageDialog dlg(parent, text, title, style);
@@ -1998,11 +2060,9 @@ void GUI::ListDialog(wxWindow* parent, wxString title, const wxArrayString &para
 		return;
 	}
 
-	if (batch_mode) {
-		constexpr size_t MaximumLoggedItems = 40;
-		spdlog::warn("[batch] {}: {} item(s)", std::string(title.ToUTF8()), param_items.size());
-		for (size_t index = 0; index < std::min<size_t>(param_items.size(), MaximumLoggedItems); ++index) {
-			spdlog::warn("[batch]   {}", std::string(param_items[index].ToUTF8()));
+	if (headless) {
+		for (const wxString &item : param_items) {
+			spdlog::warn("[{}] {}", nstr(title), nstr(item));
 		}
 		return;
 	}
@@ -2042,11 +2102,10 @@ void GUI::ListDialog(wxWindow* parent, wxString title, const wxArrayString &para
 }
 
 void GUI::ShowTextBox(wxWindow* parent, wxString title, wxString content) {
-	if (batch_mode) {
-		spdlog::warn("[batch] {}: {}", std::string(title.ToUTF8()), std::string(content.ToUTF8()));
+	if (headless) {
+		spdlog::warn("[{}] {}", nstr(title), nstr(content));
 		return;
 	}
-
 	wxDialog* dlg = newd wxDialog(parent, wxID_ANY, title, wxDefaultPosition, wxDefaultSize, wxRESIZE_BORDER | wxCAPTION | wxCLOSE_BOX);
 	wxSizer* topsizer = newd wxBoxSizer(wxVERTICAL);
 	wxTextCtrl* text_field = newd wxTextCtrl(dlg, wxID_ANY, content, wxDefaultPosition, wxDefaultSize, wxTE_MULTILINE | wxTE_READONLY);

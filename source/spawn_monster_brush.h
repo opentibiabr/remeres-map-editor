@@ -20,6 +20,8 @@
 
 #include "brush.h"
 
+#include <functional>
+
 //=============================================================================
 // SpawnMonsterBrush, place monster spawn
 
@@ -37,6 +39,10 @@ public:
 
 	virtual bool canDraw(BaseMap* map, const Position &position) const;
 	virtual void draw(BaseMap* map, Tile* tile, void* parameter); // parameter is brush size
+	// Places the spawn on tile and scatters the chosen monsters over its area. getTile returns the
+	// tile to put a monster on for a position in that area, so the caller can hand out copies that
+	// go through the undo queue instead of the live map tiles.
+	void drawSpawn(BaseMap* map, Tile* tile, int size, const std::function<Tile*(const Position &)> &getTile);
 	virtual void undraw(BaseMap* map, Tile* tile);
 
 	virtual int getLookID() const; // We don't have a look, sorry!

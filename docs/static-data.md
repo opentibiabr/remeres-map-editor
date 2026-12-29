@@ -188,6 +188,19 @@ Static house export:
 5. export each house preview while preserving template framing when available, otherwise use dynamic map framing.
 6. write hash-named final files and update `catalog-content.json`.
 
+The same export runs without the GUI dialogs from the command line, which is useful for scripted checks and CI:
+
+```
+RME --export-static-houses <output dir> [--houses "Name A,Name B"] <map.otbm>
+```
+
+- `<output dir>` is the client assets folder (or any folder) that receives the files, exactly like the folder picked in the menu.
+- `--houses` limits the export to the listed house names, separated by comma or semicolon; without it every house is exported.
+- The editor loads the map, exports, logs the report (counts, file names, failed houses, errors) and exits without showing its window or saving settings.
+- Exit code: `0` success, `3` exported with warnings (failed house previews or reported errors), `1` map could not be opened or the export failed (for example a `--houses` filter that matches no house), and a non-zero code without opening the editor for invalid arguments.
+- CIP `staticdata`/`staticmapdata` templates are looked up in the output folder and in the configured client assets folder. When neither has a valid template, the export reports the "No valid staticdata template" warning and exits with `3`.
+- No dialog waits for an answer: messages and lists the editor would show are written to the log, and questions are answered "No" (so the missing-creatures search and crash recovery are skipped). Invalid options, options of the other export, an option without a value, and an empty `--houses` stop before the map loads.
+
 Cyclopedia map export:
 
 1. load the existing `map` template when available.
@@ -198,6 +211,17 @@ Cyclopedia map export:
    The `1/32` jobs also encode exact static navigation cells into the separate optional field `6`; visual RGB chunks retain their original contents.
 6. merge compatible template `mapdata` fields.
 7. write hash-named `map-<sha256>.dat`, write referenced assets, and update `catalog-content.json`.
+
+The same export runs from the command line, without showing a window or a dialog:
+
+```
+RME --export-cyclopedia <assets dir> [--assets <client dir>] [--import <map.otbm>]... <map.otbm>
+```
+
+- `--assets` is the client folder the editor loads instead of the configured one.
+- `--import` merges another map before the export. It can be repeated; a later map replaces the tiles of an earlier one.
+- Messages go to the log, questions are answered "Yes" (for example, growing the map to fit an import), and no setting is saved.
+- Exit code: `0` exported, `2` client assets not loaded, `3` main map not loaded or its [command before opening](map-commands.md) failed, `4` a map was not imported, `5` export failed.
 
 Existing exports limited to floors `0..7` must be regenerated to provide underground minimap and satellite layers. The exporter supplies the same floor and chunk coordinates for both asset types; discovery and darkening are client rendering behavior.
 

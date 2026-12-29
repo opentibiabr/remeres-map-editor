@@ -82,7 +82,7 @@ namespace {
 		visited.insert(normalizedPath);
 
 		pugi::xml_document doc;
-		pugi::xml_parse_result result = doc.load_file(filename.GetFullPath().mb_str());
+		pugi::xml_parse_result result = loadXmlFile(doc, filename.GetFullPath());
 		if (!result) {
 			warnings.push_back("SQLite validation import could not read " + filename.GetFullName());
 			return false;
@@ -145,7 +145,7 @@ namespace {
 	}
 
 	bool LoadMaterialsDocumentRoot(const FileName &filename, const wxString &context, pugi::xml_document &doc, pugi::xml_node &materialsNode, wxArrayString &warnings) {
-		pugi::xml_parse_result result = doc.load_file(filename.GetFullPath().mb_str());
+		pugi::xml_parse_result result = loadXmlFile(doc, filename.GetFullPath());
 		if (!result) {
 			warnings.push_back(context + " could not read " + filename.GetFullName());
 			return false;
@@ -1661,7 +1661,7 @@ bool Materials::migrateTilesetsToSQLite(wxString &error, wxArrayString &warnings
 
 bool Materials::loadMaterials(const FileName &identifier, wxString &error, wxArrayString &warnings) {
 	pugi::xml_document doc;
-	pugi::xml_parse_result result = doc.load_file(identifier.GetFullPath().mb_str());
+	pugi::xml_parse_result result = loadXmlFile(doc, identifier.GetFullPath());
 	if (!result) {
 		warnings.push_back("Could not open " + identifier.GetFullName() + " (file not found or syntax error)");
 		return false;
