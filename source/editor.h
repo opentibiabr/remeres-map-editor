@@ -77,7 +77,7 @@ public: // Functions
 	void clearChanges();
 
 	// Map handling
-	void saveMap(FileName filename, bool showdialog); // "" means default filename
+	bool saveMap(FileName filename, bool showdialog); // "" means default filename; false when nothing was written
 	// Points a map loaded from a recovery copy back at the file it was copied from
 	// (empty for a map that was never saved) and marks it as changed
 	void adoptRecoveredMap(const wxString &originalPath, const wxString &mapName);

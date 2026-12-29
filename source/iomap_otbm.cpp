@@ -5964,6 +5964,7 @@ bool IOMapOTBM::saveMap(Map &map, const FileName &identifier) {
 		return false;
 	}
 
+	unsavedAuxiliaryFiles_.clear();
 	if (!saveMap(map, f)) {
 		return false;
 	}
@@ -5976,21 +5977,25 @@ bool IOMapOTBM::saveMap(Map &map, const FileName &identifier) {
 
 	g_gui.SetLoadDone(99, "Saving monster spawns...");
 	if (!saveSpawns(map, identifier)) {
+		unsavedAuxiliaryFiles_.emplace_back(map.spawnmonsterfile);
 		warnings.push_back("Could not save the monster spawn file " + wxstr(map.spawnmonsterfile));
 	}
 
 	g_gui.SetLoadDone(99, "Saving houses...");
 	if (!saveHouses(map, identifier)) {
+		unsavedAuxiliaryFiles_.emplace_back(map.housefile);
 		warnings.push_back("Could not save the house file " + wxstr(map.housefile));
 	}
 
 	g_gui.SetLoadDone(99, "Saving zones...");
 	if (!saveZones(map, identifier)) {
+		unsavedAuxiliaryFiles_.emplace_back(map.zonefile);
 		warnings.push_back("Could not save the zone file " + wxstr(map.zonefile));
 	}
 
 	g_gui.SetLoadDone(99, "Saving npcs spawns...");
 	if (!saveSpawnsNpc(map, identifier)) {
+		unsavedAuxiliaryFiles_.emplace_back(map.spawnnpcfile);
 		warnings.push_back("Could not save the npc spawn file " + wxstr(map.spawnnpcfile));
 	}
 	return true;
