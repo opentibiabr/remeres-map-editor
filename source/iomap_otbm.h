@@ -19,6 +19,7 @@
 #define RME_OTBM_MAP_IO_H_
 
 #include "iomap.h"
+#include "duplicate_items_policy.h"
 #include <functional>
 #include <string>
 #include <utility>
@@ -150,6 +151,10 @@ public:
 	const StaticHouseExportReport &getLastStaticHouseExportReport() const {
 		return staticHouseExportReport_;
 	}
+	// Repeated items the last saved map stacks on its tiles.
+	const DuplicateItems::Report &getDuplicateItemReport() const {
+		return duplicateItemReport_;
+	}
 	// Spawn, house, zone and npc files the last saveMap(Map&, const FileName&) could not write
 	const std::vector<std::string> &getUnsavedAuxiliaryFiles() const {
 		return unsavedAuxiliaryFiles_;
@@ -157,6 +162,7 @@ public:
 
 private:
 	StaticHouseExportReport staticHouseExportReport_;
+	DuplicateItems::Report duplicateItemReport_;
 	std::vector<std::string> unsavedAuxiliaryFiles_;
 
 protected:
