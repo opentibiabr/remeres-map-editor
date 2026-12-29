@@ -229,7 +229,7 @@ bool NpcDatabase::hasMissing() const {
 
 bool NpcDatabase::importXMLFromOT(const FileName &filename, wxString &error, wxArrayString &warnings) {
 	pugi::xml_document doc;
-	pugi::xml_parse_result result = doc.load_file(filename.GetFullPath().mb_str());
+	pugi::xml_parse_result result = loadXmlFile(doc, filename.GetFullPath());
 	if (!result) {
 		error = "Couldn't open file \"" + filename.GetFullName() + "\", invalid format?";
 		return false;
@@ -290,7 +290,7 @@ bool NpcDatabase::saveToXML(const FileName &filename) {
 			npcNode.append_attribute("lookfeet") = outfit.lookFeet;
 		}
 	}
-	return doc.save_file(filename.GetFullPath().mb_str(), "\t", pugi::format_default, pugi::encoding_utf8);
+	return saveXmlFile(doc, filename.GetFullPath());
 }
 
 wxArrayString NpcDatabase::getMissingNpcNames() const {
@@ -387,7 +387,7 @@ bool NpcDatabase::loadFromXmlDir(const wxString &directory, wxArrayString &warni
 		}
 
 		pugi::xml_document doc;
-		if (!doc.load_file(filePath.mb_str()) || !doc.child("npc")) {
+		if (!loadXmlFile(doc, filePath) || !doc.child("npc")) {
 			continue;
 		}
 

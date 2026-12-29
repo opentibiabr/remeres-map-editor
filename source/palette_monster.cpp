@@ -264,7 +264,7 @@ MonsterPalettePanel::MonsterPalettePanel(wxWindow* parent, wxWindowID id) :
 	wxFlexGridSizer* grid = field_grid = newd wxFlexGridSizer(2, FromDIP(4), FromDIP(8));
 	grid->AddGrowableCol(1);
 
-	monster_spawntime_spin = newd wxSpinCtrl(this, PALETTE_MONSTER_SPAWN_TIME, i2ws(g_settings.getInteger(Config::DEFAULT_SPAWN_MONSTER_TIME)), wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0, 3600, g_settings.getInteger(Config::DEFAULT_SPAWN_MONSTER_TIME));
+	monster_spawntime_spin = newd wxSpinCtrl(this, PALETTE_MONSTER_SPAWN_TIME, i2ws(g_settings.getInteger(Config::DEFAULT_SPAWN_MONSTER_TIME)), wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0, 86400, g_settings.getInteger(Config::DEFAULT_SPAWN_MONSTER_TIME));
 	setSpinMinSize(monster_spawntime_spin);
 	addField(grid, "Spawn time", monster_spawntime_spin, "Seconds before a killed monster respawns.\nAlso used for monsters placed with Place Monster.");
 

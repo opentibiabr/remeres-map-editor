@@ -45,6 +45,7 @@ protected:
 
 	// General
 	wxCheckBox* always_make_backup_chkbox;
+	wxCheckBox* autosave_chkbox;
 	wxCheckBox* create_on_startup_chkbox;
 	wxCheckBox* update_check_on_startup_chkbox;
 	wxCheckBox* only_one_instance_chkbox;
@@ -56,6 +57,7 @@ protected:
 	wxSpinCtrl* worker_threads_spin;
 	wxSpinCtrl* replace_size_spin;
 	wxSpinCtrl* delete_backup_days_spin;
+	wxSpinCtrl* autosave_interval_spin;
 	wxRadioBox* position_format;
 	wxRadioBox* area_format;
 

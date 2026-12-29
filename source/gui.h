@@ -195,6 +195,9 @@ public:
 	 * Destroys (hides) the current loading bar.
 	 */
 	void DestroyLoadBar();
+	bool IsLoadBarShown() const noexcept {
+		return progressBar != nullptr;
+	}
 
 	void UpdateMenubar();
 
@@ -389,12 +392,15 @@ public:
 	void SaveMap();
 	void SaveMapAs();
 	bool LoadMap(const FileName &fileName);
+	// Opens an autosave copy and points it back at the map file it was taken from
+	bool LoadRecoveredMap(const FileName &copyFile, const wxString &originalPath, const wxString &mapName);
 	const MapVersion &getLoadedMapVersion() const {
 		return m_loadedMapVersion;
 	}
 
 protected:
 	bool LoadDataFiles(wxString &error, wxArrayString &warnings);
+	bool OpenMapFile(const FileName &fileName, const wxString* recoveredPath, const wxString &recoveredName);
 
 	//=========================================================================
 	// Palette Interface

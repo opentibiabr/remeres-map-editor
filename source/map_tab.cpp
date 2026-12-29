@@ -61,6 +61,9 @@ MapTab::~MapTab() {
 		iref->editor = nullptr;
 		delete iref;
 
+		// The user saved the map or chose not to, the recovery copy is not needed
+		g_autosave.OnEditorClosed(*ed);
+
 		if (ed->IsLive()) {
 			ed->CloseLiveServer();
 		}
