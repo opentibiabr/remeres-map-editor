@@ -113,6 +113,22 @@ class PackToolsTest(unittest.TestCase):
         self.assertIn("sprites.bin", failures)
         self.assertIn("missing", failures)
 
+    def test_rejects_asset_names_with_a_folder(self):
+        outside = self.export / "outside"
+        outside.write_bytes(b"keep")
+        for name in ("../outside", "..\\outside", "C:outside", "..", ""):
+            data = map_data([descriptor(2, 0, 0, 7, "minimap-new")], [descriptor(2, 0, 0, 7, name)], (0, 0, 7), (1, 1, 7))
+            with self.subTest(name=name), self.assertRaises(SystemExit):
+                mapkit.referenced(data)
+            with self.subTest(catalog=name), tempfile.TemporaryDirectory() as assets:
+                Path(assets, "catalog-content.json").write_text(json.dumps([{"type": "map", "file": name}]))
+                with self.assertRaises(SystemExit):
+                    mapkit.active_map(assets)
+        write_client(self.export / "bad", map_data([], [descriptor(2, 0, 0, 7, "../../outside")], (0, 0, 7), (1, 1, 7)), {})
+        with self.assertRaises(SystemExit):
+            quiet(finalize_pack.finalize, str(self.export / "bad"), str(self.published), True)
+        self.assertEqual(outside.read_bytes(), b"keep")
+
     def test_counts_overlaps_per_floor(self):
         entry = {"type": 2, "x": 0, "y": 0, "z": 7, "w": 512, "h": 512, "scale": 0.03125}
         apart = dict(entry, x=512)

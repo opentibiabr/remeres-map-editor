@@ -55,12 +55,19 @@ def fields(buf):
     return [(number, wire, value) for number, wire, _, value in split(buf)]
 
 
+def plain_name(name):
+    """A file name read from a pack. Assets are flat, so a name with a folder must not be opened or removed."""
+    if name in ("", ".", "..") or any(character in name for character in "/\\:"):
+        raise SystemExit(f"invalid asset file name: {name!r}")
+    return name
+
+
 def referenced(map_bytes, numbers=(3, 6)):
     """File names referenced by the visual (3) and navigation (6) descriptors."""
     names = set()
     for number, wire, value in fields(map_bytes):
         if number in numbers and wire == 2:
-            names.update(v.decode() for n, w, v in fields(value) if n == 3 and w == 2)
+            names.update(plain_name(v.decode()) for n, w, v in fields(value) if n == 3 and w == 2)
     return names
 
 
@@ -71,7 +78,7 @@ def active_map(assets):
     names = [entry["file"] for entry in catalog if entry.get("type") == "map"]
     if len(names) != 1:
         raise SystemExit(f"expected one map entry in {assets}, found {len(names)}")
-    return catalog, names[0]
+    return catalog, plain_name(names[0])
 
 
 def map_catalog(path):
@@ -93,7 +100,7 @@ def map_catalog(path):
                 for axis, _, coordinate in fields(item):
                     entry[{1: "x", 2: "y", 3: "z"}[axis]] = coordinate
             elif field == 3:
-                entry["file"] = item.decode()
+                entry["file"] = plain_name(item.decode())
             elif field == 4:
                 entry["w"] = item
             elif field == 5:
