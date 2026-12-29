@@ -1166,6 +1166,10 @@ void GUI::CreateLoadBar(wxString message, bool canCancel, bool appModal) {
 	progressTo = 100;
 	currentProgress = -1;
 
+	if (headless) {
+		return;
+	}
+
 	const long style = (appModal ? wxPD_APP_MODAL : 0) | wxPD_SMOOTH | (canCancel ? wxPD_CAN_ABORT : 0);
 	progressBar = newd wxGenericProgressDialog("Loading", progressText + " (0%)", 100, root, style);
 	progressBar->SetSize(280, -1);

@@ -141,7 +141,10 @@ bool Application::OnInit() {
 	ClientAssets::load();
 
 #ifdef _USE_PROCESS_COM
-	m_single_instance_checker = newd wxSingleInstanceChecker; // Instance checker has to stay alive throughout the applications lifetime
+	// A headless export must not look like the running editor to other instances
+	if (!m_cli_export) {
+		m_single_instance_checker = newd wxSingleInstanceChecker; // Instance checker has to stay alive throughout the applications lifetime
+	}
 	if (!m_cli_export && g_settings.getInteger(Config::ONLY_ONE_INSTANCE) && m_single_instance_checker->IsAnotherRunning()) {
 		RMEProcessClient client;
 		wxConnectionBase* connection = client.MakeConnection("localhost", "rme_host", "rme_talk");
@@ -158,9 +161,11 @@ bool Application::OnInit() {
 		return false; // Since we return false - OnExit is never called
 	}
 	// We act as server then
-	m_proc_server = newd RMEProcessServer();
-	if (!m_proc_server->Create("rme_host")) {
-		wxLogWarning("Could not register IPC service!");
+	if (!m_cli_export) {
+		m_proc_server = newd RMEProcessServer();
+		if (!m_proc_server->Create("rme_host")) {
+			wxLogWarning("Could not register IPC service!");
+		}
 	}
 #endif
 
@@ -217,14 +222,14 @@ bool Application::OnInit() {
 	}
 
 	// Goto RME website?
-	if (g_settings.getInteger(Config::GOTO_WEBSITE_ON_BOOT) == 1) {
+	if (!m_cli_export && g_settings.getInteger(Config::GOTO_WEBSITE_ON_BOOT) == 1) {
 		::wxLaunchDefaultBrowser("http://www.remeresmapeditor.com/", wxBROWSER_NEW_WINDOW);
 		g_settings.setInteger(Config::GOTO_WEBSITE_ON_BOOT, 0);
 	}
 
 	// Check for updates
 #ifdef _USE_UPDATER_
-	if (g_settings.getInteger(Config::USE_UPDATER) == -1) {
+	if (!m_cli_export && g_settings.getInteger(Config::USE_UPDATER) == -1) {
 		int ret = g_gui.PopupDialog(
 			"Notice",
 			"Do you want the editor to automatically check for updates?\n"
@@ -238,7 +243,7 @@ bool Application::OnInit() {
 			g_settings.setInteger(Config::USE_UPDATER, 0);
 		}
 	}
-	if (g_settings.getInteger(Config::USE_UPDATER) == 1) {
+	if (!m_cli_export && g_settings.getInteger(Config::USE_UPDATER) == 1) {
 		UpdateChecker updater;
 		updater.connect(g_gui.root);
 	}
@@ -396,7 +401,7 @@ bool Application::ParseCommandLineExport() {
 		const wxString arg = argv[i];
 		if (arg == "--export-static-houses" || arg == "--houses") {
 			requested = true;
-			if (i + 1 >= argc) {
+			if (i + 1 >= argc || wxString(argv[i + 1]).StartsWith("--")) {
 				missingValue = true;
 				continue;
 			}

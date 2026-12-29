@@ -196,7 +196,7 @@ RME --export-static-houses <output dir> [--houses "Name A,Name B"] <map.otbm>
 - `--houses` limits the export to the listed house names, separated by comma or semicolon; without it every house is exported.
 - The editor loads the map, exports, logs the report (counts, file names, failed houses, errors) and exits without showing its window or saving settings.
 - Exit code: `0` success, `3` exported with warnings (failed house previews or reported errors), `1` map could not be opened or the export failed (for example a `--houses` filter that matches no house), and a non-zero code without opening the editor for invalid arguments.
-- A map without CIP `staticdata`/`staticmapdata` templates in the output folder (any custom map) exports with the "No valid staticdata template" warning, so it exits with `3`.
+- CIP `staticdata`/`staticmapdata` templates are looked up in the output folder and in the configured client assets folder. When neither has a valid template, the export reports the "No valid staticdata template" warning and exits with `3`.
 - No dialog waits for an answer: messages and lists the editor would show are written to the log, and questions are answered "No" (so the missing-creatures search and crash recovery are skipped). Invalid options, an option without a value, and an empty `--houses` stop before the map loads.
 
 Cyclopedia map export:
