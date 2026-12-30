@@ -62,22 +62,22 @@ namespace {
 
 	// Lets a script keep one object of a tile, discards the tile and reads the object again
 	void checkKept(sol::state &lua, Tile*&current, const std::string &script, const std::string &read, int expected) {
-		bool destroyed = false;
+		const auto destroyed = std::make_shared<bool>(false);
 		auto tile = makeTile(1000);
-		tile->destroyed = &destroyed;
+		tile->destroyed = destroyed;
 		current = tile.get();
 		lua.safe_script(script);
 		LuaAPI::discardTile(std::move(tile));
 		discardMany();
 		check(liveTiles < 20000, "unused tiles are freed: " + script);
-		const bool kept = !destroyed;
+		const bool kept = !*destroyed;
 		check(kept, "the tile is kept: " + script);
 		if (kept) {
 			check(lua.safe_script("return " + read).get<int>() == expected, "the script reads it: " + read);
 		}
 		lua.safe_script("held = nil");
 		discardMany();
-		check(destroyed, "the tile is freed once the script lets it go: " + script);
+		check(*destroyed, "the tile is freed once the script lets it go: " + script);
 	}
 
 	// Lua may run a finalizer at any allocation, also while the first object is noted. Different
@@ -89,9 +89,9 @@ namespace {
 				sol::state lua;
 				Tile* current = nullptr;
 				registerTypes(lua, current);
-				bool destroyed = false;
+				const auto destroyed = std::make_shared<bool>(false);
 				auto tile = makeTile(1000);
-				tile->destroyed = &destroyed;
+				tile->destroyed = destroyed;
 				current = tile.get();
 				auto other = makeTile(1);
 				lua["getOther"] = [&other]() -> Tile* { return other.get(); };
@@ -110,7 +110,7 @@ namespace {
 				LuaAPI::discardTile(std::move(tile));
 				LuaAPI::discardTile(std::move(other));
 				discardMany();
-				lost += destroyed ? 1 : 0;
+				lost += *destroyed ? 1 : 0;
 			}
 			LuaAPI::releaseDiscardedTiles();
 		}

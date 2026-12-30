@@ -25,6 +25,7 @@ ARGUMENTS = argparse.Namespace(cxx=None, include=[], lua_library=None)
 TILE_HEADER = """
 #pragma once
 #include <atomic>
+#include <memory>
 #include <vector>
 inline std::atomic<int> liveTiles = 0;
 inline std::atomic<int> liveObjects = 0;
@@ -47,8 +48,8 @@ public:
 		if (destroyed) { *destroyed = true; }
 		--liveTiles;
 	}
-	// Outlives the tile, so the test can ask whether the tile was destroyed
-	bool* destroyed = nullptr;
+	// Shared with the test, which can ask later whether the tile was destroyed
+	std::shared_ptr<bool> destroyed;
 	Item* ground = nullptr;
 	std::vector<Item*> items;
 	std::vector<Monster*> monsters;
