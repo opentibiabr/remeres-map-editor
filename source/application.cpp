@@ -27,6 +27,7 @@
 #include "minimap_window.h"
 #include "about_window.h"
 #include "main_menubar.h"
+#include "map_commands.h"
 #include "updater.h"
 #include "artprovider.h"
 
@@ -35,6 +36,7 @@
 #include "iomap_otbm.h"
 #include "complexitem.h"
 #include "creature_directories.h"
+#include "client_assets.h"
 #include "monster.h"
 #include "npc.h"
 #include "lua/lua_script_manager.h"
@@ -133,12 +135,16 @@ bool Application::OnInit() {
 	if (!ParseCommandLineExport()) {
 		return false;
 	}
-	g_gui.SetHeadless(m_cli_export);
+	// Importing a map may ask to grow the main one, and the Cyclopedia needs every tile
+	g_gui.SetHeadless(m_cli_export, m_cli_export_cyclopedia ? wxID_YES : wxID_NO);
 
 	// Load some internal stuff
 	g_settings.load();
 	g_gui.LoadHotkeys();
 	ClientAssets::load();
+	if (!m_cli_export_assets.empty()) {
+		ClientAssets::setPath(m_cli_export_assets);
+	}
 
 #ifdef _USE_PROCESS_COM
 	// A headless export must not look like the running editor to other instances
@@ -389,28 +395,44 @@ int Application::OnRun() {
 bool Application::ParseCommandLineExport() {
 	const auto usage = [] {
 		spdlog::error("Usage: --export-static-houses <output dir> [--houses \"Name A,Name B\"] <map.otbm>");
+		spdlog::error("       --export-cyclopedia <assets dir> [--assets <client dir>] [--import <map.otbm>]... <map.otbm>");
 		return false;
 	};
 
-	bool requested = false;
+	bool staticHouses = false;
 	bool housesGiven = false;
+	bool cyclopediaOptionGiven = false;
 	bool missingValue = false;
 	wxString unknownOption;
 	wxString map;
+	int maps = 0;
 	for (int i = 1; i < argc; ++i) {
 		const wxString arg = argv[i];
-		if (arg == "--export-static-houses" || arg == "--houses") {
-			requested = true;
-			if (i + 1 >= argc || wxString(argv[i + 1]).StartsWith("--")) {
-				missingValue = true;
-				continue;
-			}
-			const wxString value = argv[++i];
-			if (arg == "--export-static-houses") {
-				m_cli_export_dir = value;
-				continue;
-			}
-			housesGiven = true;
+		if (!arg.StartsWith("--")) {
+			map = arg;
+			++maps;
+			continue;
+		}
+		if (arg != "--export-static-houses" && arg != "--houses" && arg != "--export-cyclopedia" && arg != "--assets" && arg != "--import") {
+			unknownOption = arg;
+			continue;
+		}
+
+		staticHouses |= arg == "--export-static-houses";
+		m_cli_export_cyclopedia |= arg == "--export-cyclopedia";
+		housesGiven |= arg == "--houses";
+		cyclopediaOptionGiven |= arg == "--assets" || arg == "--import";
+		if (i + 1 >= argc || wxString(argv[i + 1]).StartsWith("--")) {
+			missingValue = true;
+			continue;
+		}
+
+		const wxString value = argv[++i];
+		if (arg == "--assets") {
+			m_cli_export_assets = value;
+		} else if (arg == "--import") {
+			m_cli_export_imports.Add(value);
+		} else if (arg == "--houses") {
 			wxStringTokenizer tokenizer(value, ",;", wxTOKEN_STRTOK);
 			while (tokenizer.HasMoreTokens()) {
 				wxString name = tokenizer.GetNextToken();
@@ -420,14 +442,12 @@ bool Application::ParseCommandLineExport() {
 					m_cli_export_houses.emplace_back(nstr(name));
 				}
 			}
-		} else if (arg.StartsWith("--")) {
-			unknownOption = arg;
 		} else {
-			map = arg;
+			m_cli_export_dir = value;
 		}
 	}
 
-	if (!requested) {
+	if (!staticHouses && !m_cli_export_cyclopedia && !housesGiven && !cyclopediaOptionGiven) {
 		return true;
 	}
 
@@ -435,7 +455,11 @@ bool Application::ParseCommandLineExport() {
 		spdlog::error("Unknown option: {}", nstr(unknownOption));
 		return usage();
 	}
-	if (missingValue || map.empty() || m_cli_export_dir.empty()) {
+	// One export per run, with its own options only
+	if (staticHouses == m_cli_export_cyclopedia || (housesGiven && !staticHouses) || (cyclopediaOptionGiven && !m_cli_export_cyclopedia)) {
+		return usage();
+	}
+	if (missingValue || maps != 1 || map.empty() || m_cli_export_dir.empty()) {
 		return usage();
 	}
 	// An empty --houses would otherwise export every house
@@ -449,7 +473,78 @@ bool Application::ParseCommandLineExport() {
 	return true;
 }
 
+// Exit codes: 0 exported, 2 client assets, 3 main map, 4 import, 5 export.
+int Application::RunCyclopediaExport() {
+	wxString error;
+	wxArrayString warnings;
+	try {
+		if (!g_gui.loadMapWindow(error, warnings)) {
+			spdlog::error("[batch] could not load the client assets: {}", std::string(error.ToUTF8()));
+			return 2;
+		}
+	} catch (const std::exception &exception) {
+		spdlog::error("[batch] could not load the client assets: {}", exception.what());
+		return 2;
+	}
+
+	if (!MapCommands::beforeOpen(FileName(m_file_to_open))) {
+		return 3;
+	}
+
+	std::unique_ptr<Editor> editor;
+	try {
+		editor.reset(newd Editor(g_gui.copybuffer, FileName(m_file_to_open)));
+	} catch (const std::runtime_error &exception) {
+		spdlog::error("[batch] {}", exception.what());
+		return 3;
+	}
+	Map &map = editor->getMap();
+	if (map.getTileCount() == 0) {
+		spdlog::error("[batch] the main map has no tiles: {}", std::string(map.getError().ToUTF8()));
+		return 3;
+	}
+	g_gui.ListDialog("Map loader warnings", map.getWarnings());
+	spdlog::info("[batch] loaded {} with {} tiles", std::string(m_file_to_open.ToUTF8()), map.getTileCount());
+
+	// Later imports replace earlier tiles, like the server loading its custom maps.
+	for (const auto &import : m_cli_export_imports) {
+		if (!editor->importMap(FileName(import), 0, 0, 0, IMPORT_DONT, IMPORT_DONT, IMPORT_DONT)) {
+			spdlog::error("[batch] could not import {}", std::string(import.ToUTF8()));
+			return 4;
+		}
+		spdlog::info("[batch] imported {}, now {} tiles", std::string(import.ToUTF8()), map.getTileCount());
+	}
+
+	IOMapOTBM saver(map.getVersion());
+	int32_t lastDone = -1;
+	const bool exported = saver.saveCyclopediaMapData(
+		map, FileName::DirName(m_cli_export_dir),
+		[&lastDone](const int32_t done, const std::string &message) {
+			if (done != lastDone) {
+				lastDone = done;
+				spdlog::info("[batch] export {}% {}", done, message);
+				spdlog::default_logger()->flush();
+			}
+			return true;
+		},
+		2
+	);
+	for (const auto &warning : saver.getWarnings()) {
+		spdlog::warn("[batch] {}", std::string(warning.ToUTF8()));
+	}
+	editor.release(); // the process exits next; destroying millions of tiles only costs time
+	spdlog::info("[batch] cyclopedia export {}", exported ? "completed" : "failed");
+	return exported ? 0 : 5;
+}
+
 void Application::RunCommandLineExport() {
+	if (m_cli_export_cyclopedia) {
+		const int exitCode = RunCyclopediaExport();
+		spdlog::default_logger()->flush();
+		// Leave without freeing the map tile by tile, which only costs time on a large world
+		std::quick_exit(exitCode);
+	}
+
 	m_cli_exit_code = 1;
 	if (!g_gui.LoadMap(FileName(m_file_to_open)) || !g_gui.IsEditorOpen() || !g_gui.GetCurrentEditor()->isMapOpened()) {
 		spdlog::error("Static house export: could not open {}", nstr(m_file_to_open));

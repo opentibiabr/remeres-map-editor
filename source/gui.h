@@ -235,9 +235,10 @@ public:
 	void StartAsyncSqliteBootstrapImport();
 
 	// A headless run (command-line export) logs dialogs instead of waiting for an answer: questions
-	// get "No", messages "OK", and list dialogs only log their lines
-	void SetHeadless(bool value) {
+	// get the given answer, messages "OK", and list dialogs only log their lines
+	void SetHeadless(bool value, long answer = wxID_NO) {
 		headless = value;
+		headless_answer = answer;
 	}
 	bool IsHeadless() const {
 		return headless;
@@ -449,6 +450,7 @@ protected:
 public:
 	wxString m_dataDirectory;
 	bool headless = false;
+	long headless_answer = wxID_NO;
 	wxAuiManager* aui_manager;
 	MapTabbook* tabbook;
 	MainFrame* root; // The main frame

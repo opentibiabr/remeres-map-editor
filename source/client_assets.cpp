@@ -119,8 +119,10 @@ bool ClientAssets::loadAppearanceProtobuf(wxString &error, wxArrayString &warnin
 	json document = json::parse(file, nullptr, false);
 	file.close();
 	// Save version from package.json
-	std::string version = document.at("version").get<std::string>();
-	version_name = version;
+	if (!document.is_object() || !document.contains("version") || !document["version"].is_string()) {
+		return logErrorAndSetMessage(fmt::format("The file {} has no client version", packagePath.string()), error);
+	}
+	version_name = document["version"].get<std::string>();
 
 	const std::string appearanceFileName = g_spriteAppearances.getAppearanceFileName();
 

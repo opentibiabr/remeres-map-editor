@@ -140,7 +140,9 @@ Navigation covers occupied chunks on floors `0..15`, including cells with zero m
 
 ### Map asset origin projection
 
-Generated `MINIMAP`, `SATELLITE`, and navigation descriptors store their `topleft` coordinates in the ground-floor projection:
+Generated `MINIMAP` descriptors of the surface floors (`0..7`) store the world position of the chunk, as the CipSoft client assets do: `topleft.posx = worldChunkStartX`, `topleft.posy = worldChunkStartY`.
+
+`SATELLITE`, underground `MINIMAP` (floors `8..15`), and navigation descriptors store their `topleft` coordinates in the ground-floor projection:
 
 - `floorOffset = 7 - floor`
 - `topleft.posx = worldChunkStartX + floorOffset`
@@ -197,7 +199,7 @@ RME --export-static-houses <output dir> [--houses "Name A,Name B"] <map.otbm>
 - The editor loads the map, exports, logs the report (counts, file names, failed houses, errors) and exits without showing its window or saving settings.
 - Exit code: `0` success, `3` exported with warnings (failed house previews or reported errors), `1` map could not be opened or the export failed (for example a `--houses` filter that matches no house), and a non-zero code without opening the editor for invalid arguments.
 - CIP `staticdata`/`staticmapdata` templates are looked up in the output folder and in the configured client assets folder. When neither has a valid template, the export reports the "No valid staticdata template" warning and exits with `3`.
-- No dialog waits for an answer: messages and lists the editor would show are written to the log, and questions are answered "No" (so the missing-creatures search and crash recovery are skipped). Invalid options, an option without a value, and an empty `--houses` stop before the map loads.
+- No dialog waits for an answer: messages and lists the editor would show are written to the log, and questions are answered "No" (so the missing-creatures search and crash recovery are skipped). Invalid options, options of the other export, an option without a value, and an empty `--houses` stop before the map loads.
 
 Cyclopedia map export:
 
@@ -209,6 +211,17 @@ Cyclopedia map export:
    The `1/32` jobs also encode exact static navigation cells into the separate optional field `6`; visual RGB chunks retain their original contents.
 6. merge compatible template `mapdata` fields.
 7. write hash-named `map-<sha256>.dat`, write referenced assets, and update `catalog-content.json`.
+
+The same export runs from the command line, without showing a window or a dialog:
+
+```
+RME --export-cyclopedia <assets dir> [--assets <client dir>] [--import <map.otbm>]... <map.otbm>
+```
+
+- `--assets` is the client folder the editor loads instead of the configured one.
+- `--import` merges another map before the export. It can be repeated; a later map replaces the tiles of an earlier one.
+- Messages go to the log, questions are answered "Yes" (for example, growing the map to fit an import), and no setting is saved.
+- Exit code: `0` exported, `2` client assets not loaded, `3` main map not loaded or its [command before opening](map-commands.md) failed, `4` a map was not imported, `5` export failed.
 
 Existing exports limited to floors `0..7` must be regenerated to provide underground minimap and satellite layers. The exporter supplies the same floor and chunk coordinates for both asset types; discovery and darkening are client rendering behavior.
 
@@ -287,7 +300,10 @@ A non-build source-contract check can be run from the repository root:
 python scripts/tests/cyclopedia_floor_contract_test.py
 python scripts/tests/cyclopedia_origin_contract_test.py
 python scripts/tests/cyclopedia_navigation_contract_test.py
+python scripts/tests/cyclopedia_pack_tools_test.py
 ```
+
+`cyclopedia_pack_tools_test.py` runs the tools of section 11 on synthetic data.
 
 These check the floor range, shared planning and bounds, sparse floor jobs, paired asset scales and floor metadata, and the origin projection round trip and coordinate boundaries. The origin check interprets constrained arithmetic extracted from the source and checks serializer wiring. Neither check compiles C++, validates rendered images, or executes an export.
 
@@ -358,3 +374,23 @@ Cyclopedia quality depends on:
 4. complete, correctly scaled map asset layers so the client does not over-magnify a lower-resolution chunk.
 
 When export preserves this contract, house geometry, outside blur/context, minimap, and satellite chunks align with expected CIP behavior.
+
+## 11. Server Map Pack
+
+`tools/cyclopedia/export_map_pack.py` regenerates the minimap and satellite a client receives for a server world. It needs Python 3 with `numpy` and `Pillow`, an editor build with `--export-cyclopedia`, and the client folder (the one holding `assets/`) that players are served today.
+
+```sh
+python tools/cyclopedia/export_map_pack.py --editor <editor executable> --main-map <world/main.otbm> --appearances <appearances.dat> --published <client folder> --out <new folder>
+```
+
+Add `--dry-run` to see which maps are imported and the editor command. The tool:
+
+1. copies the published client folder and runs the batch export on the main map, importing every `.otbm` of `custom/` next to it (or of `--import-dir`) in name order, so a new map needs no change in the command;
+2. keeps the published map bounds (`--editor-bounds` keeps the computed ones) and, with `--drop-navigation`, removes the navigation extension;
+3. checks that nothing except map data differs from the published folder;
+4. validates the result against the same maps: no overlapping chunks, every referenced file present, at most 0.2% ghost or missing tiles inside the bounds, and every imported map drawn on at least 99% of its colored tiles;
+5. writes a ZIP of the client folder. It never publishes.
+
+Maps the server loads only at runtime (quests, events, world changes) are not part of the export. Ship the result as a complete asset set: merging its map data over older entries makes chunks overlap, and clients draw both.
+
+`validate_pack.py <client/assets> <appearances.dat> <main.otbm> [imported.otbm ...]` checks any existing pack the same way.

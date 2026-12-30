@@ -17,6 +17,7 @@ An empty command runs nothing, which is the default.
 - The program starts directly and not through a shell. For pipes or `%VARIABLES%`, call the shell yourself: `cmd /c ...` or `sh -c '...'`. `{map}` is already quoted, so pass it to `sh` as an argument instead of inside the script: `sh -c 'python ../tools/make_map.py "$1"' sh {map}`.
 - An exit code other than 0 means that it failed.
 - The editor waits for the program, so it has to finish by itself and cannot ask questions.
+- The command-line exports also run the program before they open the map. When it fails, the export stops with an error instead of asking.
 
 Examples:
 

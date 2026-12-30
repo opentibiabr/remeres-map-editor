@@ -71,7 +71,10 @@ namespace {
 		environment.cwd = map.GetPath();
 
 		wxArrayString errors;
-		const wxBusyInfo busy(message, g_gui.root);
+		std::unique_ptr<wxBusyInfo> busy;
+		if (!g_gui.IsHeadless()) {
+			busy = std::make_unique<wxBusyInfo>(message, g_gui.root);
+		}
 		const wxLogNull noSystemDialog; // the caller tells the user
 		const long code = wxExecute(command, output, errors, wxEXEC_SYNC, &environment);
 		for (const wxString &line : errors) {
@@ -103,7 +106,14 @@ bool MapCommands::beforeOpen(const wxFileName &map) {
 
 	wxString text;
 	text << "The command that runs before a map is opened failed (code " << code << ").\n"
-		 << lastLines(output) << "\n\nOpen the map as it is?";
+		 << lastLines(output);
+	if (g_gui.IsHeadless()) {
+		// Nobody can decide here, and an export of a map that was not prepared would look like a good one
+		g_gui.PopupDialog("Command failed", text, wxOK | wxICON_WARNING);
+		return false;
+	}
+
+	text << "\n\nOpen the map as it is?";
 	return g_gui.PopupDialog("Command failed", text, wxYES_NO | wxNO_DEFAULT | wxICON_WARNING) == wxID_YES;
 }
 

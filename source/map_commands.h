@@ -22,7 +22,7 @@ class wxFileName;
 
 // Programs the user chose in Preferences > Editor to run before a map is opened and after it is saved.
 namespace MapCommands {
-	// False when the program failed and the user prefers not to open the map.
+	// False when the program failed and the user prefers not to open the map. A headless run never opens it then.
 	bool beforeOpen(const wxFileName &map);
 	void afterSave(const wxFileName &map);
 }

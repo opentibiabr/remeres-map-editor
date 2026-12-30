@@ -60,6 +60,12 @@ private:
 	std::vector<std::string> m_cli_export_houses;
 	int m_cli_exit_code = 0;
 
+	// Headless map export: --export-cyclopedia <assets dir> [--assets <client dir>] [--import <map.otbm>]... <map.otbm>
+	int RunCyclopediaExport();
+	bool m_cli_export_cyclopedia = false;
+	wxString m_cli_export_assets;
+	wxArrayString m_cli_export_imports;
+
 	virtual void OnFatalException();
 
 #ifdef _USE_PROCESS_COM

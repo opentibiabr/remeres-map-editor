@@ -2044,7 +2044,7 @@ long GUI::PopupDialog(wxWindow* parent, wxString title, wxString text, long styl
 
 	if (headless) {
 		spdlog::warn("[{}] {}", nstr(title), nstr(text));
-		return (style & (wxYES_NO | wxCANCEL)) ? wxID_NO : wxID_OK;
+		return (style & (wxYES_NO | wxCANCEL)) ? headless_answer : wxID_OK;
 	}
 
 	wxMessageDialog dlg(parent, text, title, style);
