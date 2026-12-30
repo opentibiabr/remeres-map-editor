@@ -55,6 +55,12 @@ def fields(buf):
     return [(number, wire, value) for number, wire, _, value in split(buf)]
 
 
+# Drawing order of a tile: ground, borders by kind, other items. Keys are the appearance flags clip, bottom and top.
+GROUND_LAYER = 0
+BORDER_LAYERS = {2: 1, 3: 2, 4: 3}
+ITEM_LAYER = 4
+
+
 def plain_name(name):
     """A file name read from a pack. Assets are flat, so a name with a folder must not be opened or removed."""
     if name in ("", ".", "..") or any(character in name for character in "/\\:"):
@@ -131,7 +137,10 @@ def count_overlaps(entries, kind):
 
 
 def appearances(path):
-    """item id -> {automap color, whether the item can give the tile its color}."""
+    """item id -> {automap color, layer the editor puts the item on}.
+
+    An OTBM item id is the id of its appearance, so no other table is needed.
+    """
     result = {}
     with open(path, "rb") as handle:
         data = handle.read()
@@ -139,16 +148,16 @@ def appearances(path):
         if number != 1 or wire != 2:
             continue
         item_id = None
-        info = {"automap": 0, "colors": False}
+        info = {"automap": 0, "layer": ITEM_LAYER}
         for field, field_wire, item in fields(value):
             if field == 1 and field_wire == 0:
                 item_id = item
             elif field == 3 and field_wire == 2:
                 for flag, flag_wire, content in fields(item):
                     if flag == 1 and flag_wire == 2:  # bank (ground)
-                        info["colors"] = True
-                    elif flag in (2, 3, 4) and flag_wire == 0 and content:  # clip, bottom, top
-                        info["colors"] = True
+                        info["layer"] = GROUND_LAYER
+                    elif flag in BORDER_LAYERS and flag_wire == 0 and content and info["layer"] != GROUND_LAYER:
+                        info["layer"] = min(info["layer"], BORDER_LAYERS[flag])
                     elif flag == 30 and flag_wire == 2:
                         for color_field, color_wire, color in fields(content):
                             if color_field == 1 and color_wire == 0:
@@ -227,11 +236,17 @@ def walk_tiles(data, on_tile):
 
 
 def tile_color(ap, items):
-    color = 0
+    """Color the editor exports: the last one in its drawing order (Tile::addItem, Tile::getMiniMapColor)."""
+    color = layer = GROUND_LAYER
     for item_id in items:
         info = ap.get(item_id)
-        if info and info["colors"] and info["automap"]:
-            color = info["automap"]
+        if not info:
+            continue
+        if info["layer"] == GROUND_LAYER:
+            if layer == GROUND_LAYER:  # a second ground replaces the first one
+                color = info["automap"]
+        elif info["automap"] and info["layer"] >= layer:
+            color, layer = info["automap"], info["layer"]
     return color
 
 

@@ -39,6 +39,17 @@ def listing(folder):
     return result
 
 
+def is_map_data(path):
+    """Whether a path relative to the client folder may differ from the published one."""
+    folder, name = os.path.split(path)
+    return folder == "assets" and (name.startswith(MAP_DATA_PREFIXES) or name == "catalog-content.json")
+
+
+def other_entries(catalog):
+    """Catalog entries that are not the map, in a form that ignores formatting and order."""
+    return sorted(json.dumps(entry, sort_keys=True) for entry in catalog if entry.get("type") != "map")
+
+
 def finalize(export_client, published_client, drop_navigation=False, editor_bounds=False):
     """Rewrite the export and return the list of failures."""
     export_assets = os.path.join(export_client, "assets")
@@ -46,7 +57,7 @@ def finalize(export_client, published_client, drop_navigation=False, editor_boun
     if os.path.realpath(export_assets) == os.path.realpath(published_assets):
         raise SystemExit("export and published folders must differ")
     catalog, new_name = mapkit.active_map(export_assets)
-    _, old_name = mapkit.active_map(published_assets)
+    published_catalog, old_name = mapkit.active_map(published_assets)
     with open(os.path.join(export_assets, new_name), "rb") as handle:
         new = handle.read()
     with open(os.path.join(published_assets, old_name), "rb") as handle:
@@ -81,9 +92,7 @@ def finalize(export_client, published_client, drop_navigation=False, editor_boun
         f for f in before & after
         if digest(os.path.join(published_client, f)) != digest(os.path.join(export_client, f))
     }
-    unexpected = sorted(f for f in different
-                        if not os.path.basename(f).startswith(MAP_DATA_PREFIXES)
-                        and os.path.basename(f) != "catalog-content.json")
+    unexpected = sorted(f for f in different if not is_map_data(f))
     print(f"map data -> {name}; navigation files dropped: {len(dropped)}")
     print(f"files different from the published folder: {len(different)}; outside map data: {unexpected[:10]}")
     failures = []
@@ -91,6 +100,8 @@ def finalize(export_client, published_client, drop_navigation=False, editor_boun
         failures.append(f"{len(missing)} referenced map files are missing")
     if unexpected:
         failures.append(f"files that are not map data changed: {unexpected[:10]}")
+    if other_entries(catalog) != other_entries(published_catalog):
+        failures.append("catalog entries that are not the map changed")
     return failures
 
 

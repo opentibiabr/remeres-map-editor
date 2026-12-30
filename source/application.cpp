@@ -477,8 +477,13 @@ bool Application::ParseCommandLineExport() {
 int Application::RunCyclopediaExport() {
 	wxString error;
 	wxArrayString warnings;
-	if (!g_gui.loadMapWindow(error, warnings)) {
-		spdlog::error("[batch] could not load the client assets: {}", std::string(error.ToUTF8()));
+	try {
+		if (!g_gui.loadMapWindow(error, warnings)) {
+			spdlog::error("[batch] could not load the client assets: {}", std::string(error.ToUTF8()));
+			return 2;
+		}
+	} catch (const std::exception &exception) {
+		spdlog::error("[batch] could not load the client assets: {}", exception.what());
 		return 2;
 	}
 

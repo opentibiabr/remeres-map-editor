@@ -113,6 +113,37 @@ class PackToolsTest(unittest.TestCase):
         self.assertIn("sprites.bin", failures)
         self.assertIn("missing", failures)
 
+    def test_map_names_outside_assets_are_not_map_data(self):
+        (self.export / "map-config.json").write_text("{}")
+        failures = " ".join(quiet(finalize_pack.finalize, str(self.export), str(self.published)))
+        self.assertIn("map-config.json", failures)
+
+    def test_only_the_map_entry_of_the_catalog_may_change(self):
+        def write(client, extra):
+            path = client / "assets" / "catalog-content.json"
+            entries = [entry for entry in json.loads(path.read_text()) if entry["type"] == "map"]
+            path.write_text(json.dumps(extra + entries))
+
+        entries = [{"type": "appearances", "file": "appearances.dat"}, {"type": "sprite", "file": "a", "area": 1}]
+        write(self.published, entries)
+        write(self.export, entries[::-1])
+        self.assertEqual(quiet(finalize_pack.finalize, str(self.export), str(self.published)), [])
+        write(self.export, [dict(entries[0], file="appearances-missing.dat"), entries[1]])
+        failures = " ".join(quiet(finalize_pack.finalize, str(self.export), str(self.published)))
+        self.assertIn("catalog entries", failures)
+
+    def test_tile_color_follows_the_drawing_order_of_the_editor(self):
+        item = lambda item_id, color, flag=b"": message(
+            1, number(1, item_id) + message(3, flag + message(30, number(1, color))))
+        table = self.export / "appearances.dat"
+        table.write_bytes(item(1, 24, message(1, b"")) + item(2, 51) + item(3, 60, number(2, 1))
+                          + item(4, 70, number(4, 1)) + item(5, 80, message(1, b"")) + item(6, 0))
+        ap = mapkit.appearances(str(table))
+        for items, color in (([1, 2], 51), ([1, 2, 3], 51), ([1, 4, 3], 70), ([1, 3, 5], 60), ([1, 5], 80),
+                             ([1, 6], 24), ([1, 999], 24), ([], 0)):
+            with self.subTest(items=items):
+                self.assertEqual(mapkit.tile_color(ap, items), color)
+
     def test_rejects_asset_names_with_a_folder(self):
         outside = self.export / "outside"
         outside.write_bytes(b"keep")
