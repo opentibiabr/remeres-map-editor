@@ -76,15 +76,20 @@ namespace LuaAPI {
 			lua_pushliteral(L, "k");
 			lua_setfield(L, -2, "__mode");
 			lua_setmetatable(L, -2);
-			lua_rawsetp(L, LUA_REGISTRYINDEX, &heldObjectsKey);
+			if (mainState) {
+				// Making the table ran a finalizer that got an object first. Keep its table.
+				lua_pop(L, 1);
+			} else {
+				lua_rawsetp(L, LUA_REGISTRYINDEX, &heldObjectsKey);
 
-			// L may be a coroutine, which can be gone later
-			lua_rawgeti(L, LUA_REGISTRYINDEX, LUA_RIDX_MAINTHREAD);
-			{
-				const std::scoped_lock lock(discardMutex);
-				mainState = lua_tothread(L, -1);
+				// L may be a coroutine, which can be gone later
+				lua_rawgeti(L, LUA_REGISTRYINDEX, LUA_RIDX_MAINTHREAD);
+				{
+					const std::scoped_lock lock(discardMutex);
+					mainState = lua_tothread(L, -1);
+				}
+				lua_pop(L, 1);
 			}
-			lua_pop(L, 1);
 		}
 
 		lua_rawgetp(L, LUA_REGISTRYINDEX, &heldObjectsKey);

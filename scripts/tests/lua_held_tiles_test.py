@@ -44,12 +44,11 @@ public:
 		for (Monster* monster : monsters) { delete monster; }
 		delete ground;
 		delete spawnMonster;
-		destroyed = true;
+		if (destroyed) { *destroyed = true; }
 		--liveTiles;
 	}
-	// The memory is never given back, so the test can ask whether a tile was destroyed
-	static void operator delete(void*) { }
-	volatile bool destroyed = false;
+	// Outlives the tile, so the test can ask whether the tile was destroyed
+	bool* destroyed = nullptr;
 	Item* ground = nullptr;
 	std::vector<Item*> items;
 	std::vector<Monster*> monsters;

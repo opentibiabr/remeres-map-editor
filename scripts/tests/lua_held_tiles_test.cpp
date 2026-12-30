@@ -62,20 +62,59 @@ namespace {
 
 	// Lets a script keep one object of a tile, discards the tile and reads the object again
 	void checkKept(sol::state &lua, Tile*&current, const std::string &script, const std::string &read, int expected) {
+		bool destroyed = false;
 		auto tile = makeTile(1000);
+		tile->destroyed = &destroyed;
 		current = tile.get();
 		lua.safe_script(script);
 		LuaAPI::discardTile(std::move(tile));
 		discardMany();
 		check(liveTiles < 20000, "unused tiles are freed: " + script);
-		const bool kept = !current->destroyed;
+		const bool kept = !destroyed;
 		check(kept, "the tile is kept: " + script);
 		if (kept) {
 			check(lua.safe_script("return " + read).get<int>() == expected, "the script reads it: " + read);
 		}
 		lua.safe_script("held = nil");
 		discardMany();
-		check(current->destroyed, "the tile is freed once the script lets it go: " + script);
+		check(destroyed, "the tile is freed once the script lets it go: " + script);
+	}
+
+	// Lua may run a finalizer at any allocation, also while the first object is noted. Different
+	// numbers of live objects make it run at different points.
+	void checkFinalizerDuringFirstObject() {
+		int lost = 0;
+		for (int objects = 0; objects < 50; ++objects) {
+			{
+				sol::state lua;
+				Tile* current = nullptr;
+				registerTypes(lua, current);
+				bool destroyed = false;
+				auto tile = makeTile(1000);
+				tile->destroyed = &destroyed;
+				current = tile.get();
+				auto other = makeTile(1);
+				lua["getOther"] = [&other]() -> Tile* { return other.get(); };
+				lua["objects"] = objects;
+				lua.safe_script(R"(
+					collectgarbage()
+					collectgarbage("stop")
+					setmetatable({}, { __gc = function() held = getTile() end })
+					local live = {}
+					for i = 1, objects do live[i] = {} end
+					collectgarbage("incremental", 100, 400, 3)
+					collectgarbage("restart")
+					local first = getOther()
+					collectgarbage()
+				)");
+				LuaAPI::discardTile(std::move(tile));
+				LuaAPI::discardTile(std::move(other));
+				discardMany();
+				lost += destroyed ? 1 : 0;
+			}
+			LuaAPI::releaseDiscardedTiles();
+		}
+		check(lost == 0, "a tile that a finalizer gets during the first object is kept, lost " + std::to_string(lost));
 	}
 }
 
@@ -111,9 +150,11 @@ int main() {
 			check(lua["finalized"].get<bool>(), "a finalizer can discard a tile");
 
 			// Closing a map discards its tiles on another thread while scripts go on
+			// It goes on until the scripts ran some rounds, so both really overlap
 			std::atomic<bool> closing = true;
-			std::thread closeMap([&closing] {
-				for (int i = 0; i < 50000; ++i) {
+			std::atomic<int> rounds = 0;
+			std::thread closeMap([&closing, &rounds] {
+				for (int i = 0; i < 50000 || rounds < 100; ++i) {
 					LuaAPI::discardTile(makeTile(i));
 				}
 				closing = false;
@@ -124,9 +165,10 @@ int main() {
 			while (closing) {
 				readRight = readRight && lua.safe_script("local tile = getTile() return tile.ground.id + tile.items[1].id").get<int>() == 2001;
 				LuaAPI::freeUnusedTiles();
+				++rounds;
 			}
 			closeMap.join();
-			check(readRight, "scripts run while another thread discards tiles");
+			check(readRight && rounds >= 100, "scripts run while another thread discards tiles");
 			discardMany();
 			check(liveTiles < 20000, "the tiles of the other thread are freed");
 
@@ -140,6 +182,8 @@ int main() {
 		LuaAPI::discardTile(makeTile(1));
 		check(liveTiles == 0, "after that a tile is freed at once again");
 	}
+
+	checkFinalizerDuringFirstObject();
 
 	std::puts(failures == 0 ? "all checks passed" : "some checks failed");
 	return failures == 0 ? 0 : 1;
