@@ -1,9 +1,9 @@
-// Runs source/lua/lua_held_tiles.cpp and the push functions of source/lua/lua_api.h with a real
+// Runs source/lua/lua_held_tiles.cpp and the push functions of source/lua/lua_object_push.h with a real
 // Lua state and sol2. Built and run by lua_held_tiles_test.py, which puts a small tile.h next to
 // them: its tiles, items, creatures and spawns count how many are alive.
 
 #include "lua/lua_api.h"
-#include "tile.h"
+#include "lua/lua_object_push.h"
 
 #include <cstdio>
 #include <string>

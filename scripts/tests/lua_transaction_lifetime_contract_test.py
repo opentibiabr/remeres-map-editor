@@ -104,9 +104,10 @@ class LuaTransactionLifetimeContractTest(unittest.TestCase):
     def test_every_file_that_hands_objects_out_sees_the_push_functions(self):
         for name in ("app", "creature", "item", "map", "selection", "tile"):
             source = read_source(f"source/lua/lua_api_{name}.cpp")
-            self.assertIn('#include "lua_api.h"', source, name)
+            self.assertIn('#include "lua_object_push.h"', source, name)
+        push = read_source("source/lua/lua_object_push.h")
         for name in ("Tile", "Item", "Monster", "SpawnMonster"):
-            self.assertIn(f"inline int sol_lua_push(sol::types<{name}*>", self.api)
+            self.assertIn(f"inline int sol_lua_push(sol::types<{name}*>", push)
 
     def test_objects_handed_out_inside_a_transaction_find_their_tile(self):
         self.assertIn("noteTileObject(object, tile);", method_body(self.tile, "static T* handOut("))

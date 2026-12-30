@@ -2,7 +2,7 @@
 """Build and run the test of tiles that scripts still hold after they leave the undo history.
 
 lua_held_tiles_test.cpp runs source/lua/lua_held_tiles.cpp and the push functions of
-source/lua/lua_api.h with a real Lua state and sol2. Only the map objects are replaced, by the
+source/lua/lua_object_push.h with a real Lua state and sol2. Only the map objects are replaced, by the
 small ones below that count how many are alive.
 
 Needs a C++20 compiler, sol2 and Lua 5.4. Give their folders with --include and the Lua library
@@ -68,10 +68,12 @@ class LuaHeldTilesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="rme-lua-held-") as work:
             source = Path(work) / "source"
             (source / "lua").mkdir(parents=True)
-            for name in ("lua_api.h", "lua_held_tiles.h", "lua_held_tiles.cpp"):
+            for name in ("lua_api.h", "lua_held_tiles.h", "lua_held_tiles.cpp", "lua_object_push.h"):
                 shutil.copy(ROOT / "source/lua" / name, source / "lua")
             (source / "main.h").write_text("", encoding="utf-8")
             (source / "tile.h").write_text(TILE_HEADER, encoding="utf-8")
+            for name in ("item.h", "monster.h", "spawn_monster.h"):
+                (source / name).write_text('#include "tile.h"\n', encoding="utf-8")
 
             binary = Path(work) / "lua_held_tiles_test.exe"
             build = subprocess.run(

@@ -18,6 +18,7 @@
 #include "main.h"
 #include "lua_api_tile.h"
 #include "lua_api.h"
+#include "lua_object_push.h"
 #include <algorithm>
 #include <iterator>
 #include "../tile.h"

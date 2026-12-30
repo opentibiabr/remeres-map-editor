@@ -17,7 +17,7 @@
 
 #include "main.h"
 #include "lua_api_map.h"
-#include "lua_api.h"
+#include "lua_object_push.h"
 #include "../map.h"
 #include "../basemap.h"
 #include "../tile.h"

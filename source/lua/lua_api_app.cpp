@@ -18,6 +18,7 @@
 #include "main.h"
 #include "lua_api_app.h"
 #include "lua_api.h"
+#include "lua_object_push.h"
 #include "lua_script_manager.h"
 #include "../gui.h"
 #include "../editor.h"

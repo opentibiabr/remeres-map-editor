@@ -18,6 +18,7 @@
 #include "main.h"
 #include "lua_api_item.h"
 #include "lua_api.h"
+#include "lua_object_push.h"
 #include "../item.h"
 #include "../items.h"
 
