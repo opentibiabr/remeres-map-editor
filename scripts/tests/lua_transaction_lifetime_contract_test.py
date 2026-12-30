@@ -101,10 +101,23 @@ class LuaTransactionLifetimeContractTest(unittest.TestCase):
             shutdown.index("LuaAPI::releaseDiscardedTiles();"),
         )
 
+    def test_only_the_idle_main_window_looks_for_unused_tiles(self):
+        # A closed map discards its tiles on its own thread, where Lua must not run
+        held = read_source("source/lua/lua_held_tiles.cpp")
+        discard = method_body(held, "void discardTile(")
+        self.assertNotIn("lua_", discard)
+        self.assertNotIn("collectHeldObjects", discard)
+        idle = method_body(read_source("source/application.cpp"), "void MainFrame::OnIdle(")
+        self.assertIn("LuaAPI::freeUnusedTiles();", idle)
+
     def test_every_file_that_hands_objects_out_sees_the_push_functions(self):
-        for name in ("app", "creature", "item", "map", "selection", "tile"):
-            source = read_source(f"source/lua/lua_api_{name}.cpp")
-            self.assertIn('#include "lua_object_push.h"', source, name)
+        # One file without them can make the linker drop them for the others too
+        pointer = re.compile(r"\b(Tile|Item|Monster|SpawnMonster)\s*\*")
+        names = [path.name for path in (ROOT / "source/lua").glob("*.cpp") if path.name != "lua_held_tiles.cpp"]
+        files = [name for name in names if pointer.search(read_source(f"source/lua/{name}"))]
+        self.assertIn("lua_script_manager.cpp", files)
+        for name in files:
+            self.assertIn('#include "lua_object_push.h"', read_source(f"source/lua/{name}"), name)
         push = read_source("source/lua/lua_object_push.h")
         for name in ("Tile", "Item", "Monster", "SpawnMonster"):
             self.assertIn(f"inline int sol_lua_push(sol::types<{name}*>", push)

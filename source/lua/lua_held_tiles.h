@@ -29,8 +29,14 @@ namespace LuaAPI {
 	void noteHeldObject(lua_State* L, const void* object);
 
 	// Takes a tile that left the undo history or was rolled back. It is freed at once when no
-	// script ever got an object, else only after no script holds the tile or anything on it.
+	// script ever got an object, else by freeUnusedTiles. Safe on any thread: a closed map is
+	// deleted on its own thread. It never runs Lua.
 	void discardTile(std::unique_ptr<Tile> tile);
+
+	// When enough discarded tiles wait, frees those that no script holds, nor anything on them.
+	// It collects the Lua garbage, which can run script code, so call it only on the main
+	// thread and not in the middle of an edit.
+	void freeUnusedTiles();
 
 	// Frees every tile still waiting. Call it only after the Lua state is closed.
 	void releaseDiscardedTiles();

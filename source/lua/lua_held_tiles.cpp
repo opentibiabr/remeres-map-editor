@@ -21,6 +21,8 @@
 
 #include <lua.hpp>
 #include <algorithm>
+#include <iterator>
+#include <mutex>
 #include <unordered_set>
 #include <vector>
 
@@ -31,9 +33,14 @@ namespace {
 	// Its address is the registry key of the table of held objects
 	const char heldObjectsKey = 0;
 
-	// Set once a script gets its first object
+	// Set once a script gets its first object. Written only by the main thread.
 	lua_State* mainState = nullptr;
 	std::vector<std::unique_ptr<Tile>> discardedTiles;
+	// Guards writes to mainState, its reads on other threads, and discardedTiles.
+	// Never held while Lua runs or a tile is freed.
+	std::mutex discardMutex;
+
+	// Used only by the main thread
 	size_t discardedLimit = MIN_DISCARDED_LIMIT;
 
 	// Collects the Lua garbage and returns the objects that scripts can still reach
@@ -73,7 +80,10 @@ namespace LuaAPI {
 
 			// L may be a coroutine, which can be gone later
 			lua_rawgeti(L, LUA_REGISTRYINDEX, LUA_RIDX_MAINTHREAD);
-			mainState = lua_tothread(L, -1);
+			{
+				const std::scoped_lock lock(discardMutex);
+				mainState = lua_tothread(L, -1);
+			}
 			lua_pop(L, 1);
 		}
 
@@ -85,24 +95,39 @@ namespace LuaAPI {
 	}
 
 	void discardTile(std::unique_ptr<Tile> tile) {
-		if (!mainState || !tile) {
-			return;
+		const std::scoped_lock lock(discardMutex);
+		if (mainState && tile) {
+			discardedTiles.push_back(std::move(tile));
 		}
+		// Otherwise the tile is freed when the caller's argument goes away, after the lock
+	}
 
-		discardedTiles.push_back(std::move(tile));
-		if (discardedTiles.size() < discardedLimit) {
-			return;
+	void freeUnusedTiles() {
+		std::vector<std::unique_ptr<Tile>> tiles;
+		{
+			const std::scoped_lock lock(discardMutex);
+			if (!mainState || discardedTiles.size() < discardedLimit) {
+				return;
+			}
+			tiles.swap(discardedTiles);
 		}
 
 		const auto held = collectHeldObjects(mainState);
-		std::erase_if(discardedTiles, [&held](const auto &discarded) { return !isHeld(*discarded, held); });
+		std::erase_if(tiles, [&held](const auto &tile) { return !isHeld(*tile, held); });
 		// Collecting costs as much as the script holds, so wait longer when it holds a lot
-		discardedLimit = std::max({ MIN_DISCARDED_LIMIT, discardedTiles.size() * 2, held.size() });
+		discardedLimit = std::max({ MIN_DISCARDED_LIMIT, tiles.size() * 2, held.size() });
+
+		const std::scoped_lock lock(discardMutex);
+		std::ranges::move(tiles, std::back_inserter(discardedTiles));
 	}
 
 	void releaseDiscardedTiles() {
-		mainState = nullptr;
-		discardedTiles.clear();
+		std::vector<std::unique_ptr<Tile>> tiles;
+		{
+			const std::scoped_lock lock(discardMutex);
+			mainState = nullptr;
+			tiles.swap(discardedTiles);
+		}
 		discardedLimit = MIN_DISCARDED_LIMIT;
 	}
 }

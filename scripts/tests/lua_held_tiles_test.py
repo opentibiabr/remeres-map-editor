@@ -24,9 +24,10 @@ ARGUMENTS = argparse.Namespace(cxx=None, include=[], lua_library=None)
 
 TILE_HEADER = """
 #pragma once
+#include <atomic>
 #include <vector>
-inline int liveTiles = 0;
-inline int liveObjects = 0;
+inline std::atomic<int> liveTiles = 0;
+inline std::atomic<int> liveObjects = 0;
 struct TestObject {
 	explicit TestObject(int id) : id(id) { ++liveObjects; }
 	~TestObject() { id = -1; --liveObjects; }
@@ -77,7 +78,7 @@ class LuaHeldTilesTest(unittest.TestCase):
 
             binary = Path(work) / "lua_held_tiles_test.exe"
             build = subprocess.run(
-                [cxx, *shlex.split(os.environ.get("CXXFLAGS", "")), "-std=c++20", "-O1",
+                [cxx, *shlex.split(os.environ.get("CXXFLAGS", "")), "-std=c++20", "-O1", "-pthread",
                  "-DSOL_ALL_SAFETIES_ON=1", "-DSOL_USING_CXX_LUA_HPP=1", f"-I{source}",
                  *(f"-I{folder}" for folder in ARGUMENTS.include),
                  str(ROOT / "scripts/tests/lua_held_tiles_test.cpp"),

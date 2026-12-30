@@ -5,8 +5,10 @@
 #include "lua/lua_api.h"
 #include "lua/lua_object_push.h"
 
+#include <atomic>
 #include <cstdio>
 #include <string>
+#include <thread>
 
 namespace {
 	int failures = 0;
@@ -30,6 +32,7 @@ namespace {
 		for (int i = 0; i < 20000; ++i) {
 			LuaAPI::discardTile(makeTile(i));
 		}
+		LuaAPI::freeUnusedTiles();
 	}
 
 	void registerTypes(sol::state &lua, Tile*&current) {
@@ -100,6 +103,32 @@ int main() {
 			checkKept(lua, current, "held = getTile().spawn", "held.id", 1003);
 			checkKept(lua, current, "held = nextTile()", "held.ground.id", 1000);
 			checkKept(lua, current, "local item = getTile().ground held = function() return item.id end", "held()", 1000);
+
+			// A finalizer may discard tiles itself while the unused ones are looked for
+			lua["discardOne"] = [] { LuaAPI::discardTile(makeTile(1)); };
+			lua.safe_script("setmetatable({}, { __gc = function() discardOne() finalized = true end })");
+			discardMany();
+			check(lua["finalized"].get<bool>(), "a finalizer can discard a tile");
+
+			// Closing a map discards its tiles on another thread while scripts go on
+			std::atomic<bool> closing = true;
+			std::thread closeMap([&closing] {
+				for (int i = 0; i < 50000; ++i) {
+					LuaAPI::discardTile(makeTile(i));
+				}
+				closing = false;
+			});
+			auto open = makeTile(1000);
+			current = open.get();
+			bool readRight = true;
+			while (closing) {
+				readRight = readRight && lua.safe_script("local tile = getTile() return tile.ground.id + tile.items[1].id").get<int>() == 2001;
+				LuaAPI::freeUnusedTiles();
+			}
+			closeMap.join();
+			check(readRight, "scripts run while another thread discards tiles");
+			discardMany();
+			check(liveTiles < 20000, "the tiles of the other thread are freed");
 
 			auto last = makeTile(1);
 			current = last.get();
