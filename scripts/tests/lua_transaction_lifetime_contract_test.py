@@ -101,7 +101,7 @@ class LuaTransactionLifetimeContractTest(unittest.TestCase):
             shutdown.index("LuaAPI::releaseDiscardedTiles();"),
         )
 
-    def test_only_the_idle_main_window_looks_for_unused_tiles(self):
+    def test_unused_tiles_are_looked_for_between_edits(self):
         # A closed map discards its tiles on its own thread, where Lua must not run
         held = read_source("source/lua/lua_held_tiles.cpp")
         discard = method_body(held, "void discardTile(")
@@ -109,6 +109,8 @@ class LuaTransactionLifetimeContractTest(unittest.TestCase):
         self.assertNotIn("collectHeldObjects", discard)
         idle = method_body(read_source("source/application.cpp"), "void MainFrame::OnIdle(")
         self.assertIn("LuaAPI::freeUnusedTiles();", idle)
+        body = method_body(self.app, "static void transaction(")
+        self.assertLess(body.index("freeUnusedTiles();"), body.index("trans.begin(editor);"))
 
     def test_every_file_that_hands_objects_out_sees_the_push_functions(self):
         # One file without them can make the linker drop them for the others too

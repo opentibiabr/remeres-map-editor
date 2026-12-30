@@ -461,6 +461,9 @@ namespace LuaAPI {
 
 		LuaTransaction &trans = LuaTransaction::getInstance();
 
+		// A long script may run many transactions before the main window is idle
+		freeUnusedTiles();
+
 		try {
 			trans.begin(editor);
 			// A protected call reports a script error in its result instead of throwing.

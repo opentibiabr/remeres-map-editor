@@ -35,7 +35,7 @@ namespace LuaAPI {
 
 	// When enough discarded tiles wait, frees those that no script holds, nor anything on them.
 	// It collects the Lua garbage, which can run script code, so call it only on the main
-	// thread and not in the middle of an edit.
+	// thread and not in the middle of an edit. The idle main window and app.transaction do.
 	void freeUnusedTiles();
 
 	// Frees every tile still waiting. Call it only after the Lua state is closed.
