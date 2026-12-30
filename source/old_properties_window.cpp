@@ -734,9 +734,7 @@ void OldPropertiesWindow::OnClickOK(wxCommandEvent &WXUNUSED(event)) {
 			direction_field->GetSelection()
 		));
 
-		if (newWeight) {
-			edit_monster->setWeight(newWeight);
-		}
+		edit_monster->setWeight(newWeight);
 
 		if (new_dir) {
 			edit_monster->setDirection((Direction)*new_dir);
