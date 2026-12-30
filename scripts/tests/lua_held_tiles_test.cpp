@@ -1,0 +1,117 @@
+// Runs source/lua/lua_held_tiles.cpp and the push functions of source/lua/lua_api.h with a real
+// Lua state and sol2. Built and run by lua_held_tiles_test.py, which puts a small tile.h next to
+// them: its tiles, items, creatures and spawns count how many are alive.
+
+#include "lua/lua_api.h"
+#include "tile.h"
+
+#include <cstdio>
+#include <string>
+
+namespace {
+	int failures = 0;
+
+	void check(bool condition, const std::string &what) {
+		std::printf("%s %s\n", condition ? "ok  " : "FAIL", what.c_str());
+		failures += condition ? 0 : 1;
+	}
+
+	std::unique_ptr<Tile> makeTile(int id) {
+		auto tile = std::make_unique<Tile>();
+		tile->ground = new Item(id);
+		tile->items.push_back(new Item(id + 1));
+		tile->monsters.push_back(new Monster(id + 2));
+		tile->spawnMonster = new SpawnMonster(id + 3);
+		return tile;
+	}
+
+	// More than enough to make lua_held_tiles.cpp look for unused tiles
+	void discardMany() {
+		for (int i = 0; i < 20000; ++i) {
+			LuaAPI::discardTile(makeTile(i));
+		}
+	}
+
+	void registerTypes(sol::state &lua, Tile*&current) {
+		lua.open_libraries(sol::lib::base, sol::lib::coroutine, sol::lib::table);
+		lua.new_usertype<Item>("Item", sol::no_constructor, "id", sol::property([](const Item &item) { return item.id; }));
+		lua.new_usertype<Monster>("Creature", sol::no_constructor, "id", sol::property([](Monster* monster) { return monster->id; }));
+		lua.new_usertype<SpawnMonster>("Spawn", sol::no_constructor, "id", sol::property([](SpawnMonster* spawn) { return spawn->id; }));
+		// The ways the editor hands objects out: property, method, table and iterator
+		lua.new_usertype<Tile>(
+			"Tile", sol::no_constructor,
+			"ground", sol::property([](Tile* tile) -> Item* { return tile->ground; }),
+			"creature", sol::property([](Tile* tile) -> Monster* { return tile->monsters.back(); }),
+			"spawn", sol::property([](Tile* tile) -> SpawnMonster* { return tile->spawnMonster; }),
+			"nothing", sol::property([](Tile*) -> Item* { return nullptr; }),
+			"items", sol::property([](Tile* tile, sol::this_state state) {
+				sol::table items = sol::state_view(state).create_table();
+				items[1] = tile->items.front();
+				return items;
+			})
+		);
+		lua["getTile"] = [&current]() -> Tile* { return current; };
+		lua["nextTile"] = [&current](sol::this_state state) {
+			sol::state_view view(state);
+			return std::make_tuple(sol::make_object(view, current), sol::make_object(view, current));
+		};
+	}
+
+	// Lets a script keep one object of a tile, discards the tile and reads the object again
+	void checkKept(sol::state &lua, Tile*&current, const std::string &script, const std::string &read, int expected) {
+		auto tile = makeTile(1000);
+		current = tile.get();
+		lua.safe_script(script);
+		LuaAPI::discardTile(std::move(tile));
+		discardMany();
+		check(liveTiles < 20000, "unused tiles are freed: " + script);
+		const bool kept = !current->destroyed;
+		check(kept, "the tile is kept: " + script);
+		if (kept) {
+			check(lua.safe_script("return " + read).get<int>() == expected, "the script reads it: " + read);
+		}
+		lua.safe_script("held = nil");
+		discardMany();
+		check(current->destroyed, "the tile is freed once the script lets it go: " + script);
+	}
+}
+
+int main() {
+	LuaAPI::discardTile(makeTile(1));
+	check(liveTiles == 0 && liveObjects == 0, "without scripts a tile is freed at once");
+
+	for (int round = 0; round < 2; ++round) {
+		{
+			sol::state lua;
+			Tile* current = nullptr;
+			registerTypes(lua, current);
+
+			// The first object goes to a coroutine that ends and is collected
+			auto first = makeTile(1);
+			current = first.get();
+			lua.safe_script("coroutine.wrap(function() local tile = getTile() end)() collectgarbage()");
+			check(lua.safe_script("return getTile().nothing == nil").get<bool>(), "a null object is nil");
+			LuaAPI::discardTile(std::move(first));
+
+			checkKept(lua, current, "held = getTile()", "held.ground.id", 1000);
+			checkKept(lua, current, "held = getTile().ground", "held.id", 1000);
+			checkKept(lua, current, "held = getTile().items", "held[1].id", 1001);
+			checkKept(lua, current, "held = getTile().creature", "held.id", 1002);
+			checkKept(lua, current, "held = getTile().spawn", "held.id", 1003);
+			checkKept(lua, current, "held = nextTile()", "held.ground.id", 1000);
+			checkKept(lua, current, "local item = getTile().ground held = function() return item.id end", "held()", 1000);
+
+			auto last = makeTile(1);
+			current = last.get();
+			lua.safe_script("held = getTile()");
+			LuaAPI::discardTile(std::move(last));
+		}
+		LuaAPI::releaseDiscardedTiles();
+		check(liveTiles == 0 && liveObjects == 0, "closing Lua frees everything");
+		LuaAPI::discardTile(makeTile(1));
+		check(liveTiles == 0, "after that a tile is freed at once again");
+	}
+
+	std::puts(failures == 0 ? "all checks passed" : "some checks failed");
+	return failures == 0 ? 0 : 1;
+}

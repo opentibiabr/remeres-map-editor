@@ -20,8 +20,12 @@
 
 #include <sol/sol.hpp>
 #include <cstdint>
+#include "lua_held_tiles.h"
 
 // Forward declarations
+class Item;
+class Monster;
+class SpawnMonster;
 class Tile;
 
 // Forward declarations for API modules
@@ -69,11 +73,6 @@ namespace LuaAPI {
 		markObjectKeyForUndo(reinterpret_cast<std::uintptr_t>(object));
 	}
 
-	// Frees the tiles that rolled-back transactions took off the map. Only safe
-	// once no script can still hold their items, creatures or spawns, that is
-	// after the Lua state is gone.
-	void releaseRolledBackTiles();
-
 	// Called right after a script's spawn is added to the map's spawn coverage (+1) and
 	// right before one is removed (-1), so that a rollback can put the counts back.
 	void noteSpawnCoverage(const Tile* tile, int delta);
@@ -89,6 +88,34 @@ namespace LuaAPI {
 	void registerNoise(sol::state &lua);
 	void registerAlgo(sol::state &lua);
 	void registerGeo(sol::state &lua);
+
+	// Pushes the object as sol2 does by default, and notes that a script holds it
+	template <typename T>
+	int pushHeldObject(lua_State* L, T* object) {
+		const int pushed = sol::stack::push<sol::detail::as_pointer_tag<T>>(L, object);
+		if (object) {
+			noteHeldObject(L, object);
+		}
+		return pushed;
+	}
+}
+
+// sol2 calls these for every pointer to one of these types that it gives to Lua.
+// Include this header in every file that does so.
+inline int sol_lua_push(sol::types<Tile*>, lua_State* L, Tile* tile) {
+	return LuaAPI::pushHeldObject(L, tile);
+}
+
+inline int sol_lua_push(sol::types<Item*>, lua_State* L, Item* item) {
+	return LuaAPI::pushHeldObject(L, item);
+}
+
+inline int sol_lua_push(sol::types<Monster*>, lua_State* L, Monster* monster) {
+	return LuaAPI::pushHeldObject(L, monster);
+}
+
+inline int sol_lua_push(sol::types<SpawnMonster*>, lua_State* L, SpawnMonster* spawn) {
+	return LuaAPI::pushHeldObject(L, spawn);
 }
 
 #endif // RME_LUA_API_H

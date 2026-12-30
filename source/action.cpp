@@ -22,6 +22,7 @@
 #include "map.h"
 #include "editor.h"
 #include "gui.h"
+#include "lua/lua_held_tiles.h"
 
 Change::Change() :
 	type(CHANGE_NONE), data(nullptr) {
@@ -56,7 +57,8 @@ void Change::clear() {
 	switch (type) {
 		case CHANGE_TILE:
 			ASSERT(data);
-			delete reinterpret_cast<Tile*>(data);
+			// A script may still hold the tile or something on it
+			LuaAPI::discardTile(std::unique_ptr<Tile>(reinterpret_cast<Tile*>(data)));
 			break;
 		case CHANGE_MOVE_HOUSE_EXIT:
 			ASSERT(data);

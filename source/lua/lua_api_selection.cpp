@@ -17,6 +17,7 @@
 
 #include "main.h"
 #include "lua_api_selection.h"
+#include "lua_api.h"
 #include "../selection.h"
 #include "../tile.h"
 #include "../position.h"

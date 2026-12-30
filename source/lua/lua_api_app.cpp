@@ -17,6 +17,7 @@
 
 #include "main.h"
 #include "lua_api_app.h"
+#include "lua_api.h"
 #include "lua_script_manager.h"
 #include "../gui.h"
 #include "../editor.h"
@@ -94,9 +95,6 @@ namespace LuaAPI {
 		std::unordered_map<uint64_t, std::unique_ptr<Tile>> originalTiles;
 		// Items, creatures and spawns handed to the script, and the tile each came from
 		std::unordered_map<std::uintptr_t, Position> objectTiles;
-		// Live tiles a rollback took off the map. A script that caught the error may
-		// still hold their items, creatures or spawns, so they live as long as the Lua state.
-		std::vector<std::unique_ptr<Tile>> rolledBackTiles;
 		// Spawn areas the script added (+1) or removed (-1) from the map's spawn coverage
 		// counts, in order. The counts live on the tile locations, not the tiles, so swapping
 		// the snapshots back does not restore them. Commit and rollback both undo these: on
@@ -190,7 +188,8 @@ namespace LuaAPI {
 
 					updateTileMetadata(editor, modifiedTile.get(), false);
 					updateTileMetadata(editor, editor->getMap().getTile(pos), true);
-					rolledBackTiles.push_back(std::move(modifiedTile));
+					// A script that caught the error may still hold objects of this tile
+					discardTile(std::move(modifiedTile));
 				}
 			}
 			originalTiles.clear();
@@ -227,10 +226,6 @@ namespace LuaAPI {
 
 		void forgetObject(std::uintptr_t object) {
 			objectTiles.erase(object);
-		}
-
-		void releaseRolledBackTiles() {
-			rolledBackTiles.clear();
 		}
 
 		Tile* tileOfObject(std::uintptr_t object) const {
@@ -285,10 +280,6 @@ namespace LuaAPI {
 
 	void forgetTileObjectKey(std::uintptr_t object) {
 		LuaTransaction::getInstance().forgetObject(object);
-	}
-
-	void releaseRolledBackTiles() {
-		LuaTransaction::getInstance().releaseRolledBackTiles();
 	}
 
 	void noteSpawnCoverage(const Tile* tile, int delta) {
