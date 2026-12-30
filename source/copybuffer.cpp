@@ -57,6 +57,8 @@ void CopyBuffer::copy(Editor &editor, int floor) {
 		return;
 	}
 
+	// A paste in progress draws these tiles
+	g_gui.EndPasting();
 	clear();
 	tiles = newd BaseMap();
 
@@ -130,6 +132,8 @@ void CopyBuffer::cut(Editor &editor, int floor) {
 		return;
 	}
 
+	// A paste in progress draws these tiles
+	g_gui.EndPasting();
 	clear();
 	tiles = newd BaseMap();
 
