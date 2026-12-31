@@ -297,6 +297,7 @@
     <ClCompile Include="..\..\source\lua\lua_api_position.cpp" />
     <ClCompile Include="..\..\source\lua\lua_api_item.cpp" />
     <ClCompile Include="..\..\source\lua\lua_api_tile.cpp" />
+    <ClCompile Include="..\..\source\lua\lua_held_tiles.cpp" />
     <ClCompile Include="..\..\source\lua\lua_api_map.cpp" />
     <ClCompile Include="..\..\source\lua\lua_api_selection.cpp" />
     <ClCompile Include="..\..\source\lua\lua_dialog.cpp" />

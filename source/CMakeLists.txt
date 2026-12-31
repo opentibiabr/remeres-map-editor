@@ -255,6 +255,7 @@ target_sources(
           lua/lua_api_position.cpp
           lua/lua_api_item.cpp
           lua/lua_api_tile.cpp
+          lua/lua_held_tiles.cpp
           lua/lua_api_map.cpp
           lua/lua_api_selection.cpp
           lua/lua_dialog.cpp

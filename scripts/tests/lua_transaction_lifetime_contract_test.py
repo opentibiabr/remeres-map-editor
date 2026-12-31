@@ -50,7 +50,8 @@ class LuaTransactionLifetimeContractTest(unittest.TestCase):
         cls.tile = read_source("source/lua/lua_api_tile.cpp")
         cls.item = read_source("source/lua/lua_api_item.cpp")
         cls.creature = read_source("source/lua/lua_api_creature.cpp")
-        cls.manager = read_source("source/lua/lua_script_manager.cpp")
+        cls.action = read_source("source/action.cpp")
+        cls.engine = read_source("source/lua/lua_engine.cpp")
         cls.commit = method_body(cls.app, "void commit()")
         cls.rollback = method_body(cls.app, "void rollback()")
 
@@ -74,7 +75,7 @@ class LuaTransactionLifetimeContractTest(unittest.TestCase):
 
     def test_rollback_keeps_the_live_tile_alive(self):
         self.assertIn("swapTile(pos, originalTile.release())", self.rollback)
-        self.assertIn("rolledBackTiles.push_back(std::move(modifiedTile));", self.rollback)
+        self.assertIn("discardTile(std::move(modifiedTile));", self.rollback)
         self.assertNotRegex(self.rollback, r"\bdelete\b")
 
     def test_a_script_error_rolls_the_transaction_back(self):
@@ -88,14 +89,40 @@ class LuaTransactionLifetimeContractTest(unittest.TestCase):
         self.assertLess(body.index("throw error;"), body.index("trans.commit();"))
         self.assertIn("catch (const sol::error &) {\n\t\t\ttrans.rollback();", body)
 
-    def test_rolled_back_tiles_are_freed_only_with_the_lua_state(self):
-        shutdown = method_body(self.manager, "void LuaScriptManager::shutdown()")
+    def test_discarded_tiles_wait_for_the_scripts_that_hold_them(self):
+        # lua_held_tiles_test.py runs the rules of discardTile itself
+        clear = method_body(self.action, "void Change::clear()")
+        self.assertIn("LuaAPI::discardTile(std::unique_ptr<Tile>(reinterpret_cast<Tile*>(data)));", clear)
+        self.assertNotIn("delete reinterpret_cast<Tile*>", self.action)
+
+        shutdown = method_body(self.engine, "void LuaEngine::shutdown()")
         self.assertLess(
-            shutdown.index("engine.shutdown();"),
-            shutdown.index("LuaAPI::releaseRolledBackTiles();"),
+            shutdown.index("lua = sol::state();"),
+            shutdown.index("LuaAPI::releaseDiscardedTiles();"),
         )
-        self.assertEqual(self.app.count("rolledBackTiles.clear()"), 1)
-        self.assertIn("rolledBackTiles.clear();", method_body(self.app, "void releaseRolledBackTiles() {"))
+
+    def test_unused_tiles_are_looked_for_between_edits(self):
+        # A closed map discards its tiles on its own thread, where Lua must not run
+        held = read_source("source/lua/lua_held_tiles.cpp")
+        discard = method_body(held, "void discardTile(")
+        self.assertNotIn("lua_", discard)
+        self.assertNotIn("collectHeldObjects", discard)
+        idle = method_body(read_source("source/application.cpp"), "void MainFrame::OnIdle(")
+        self.assertIn("LuaAPI::freeUnusedTiles();", idle)
+        body = method_body(self.app, "static void transaction(")
+        self.assertLess(body.index("freeUnusedTiles();"), body.index("trans.begin(editor);"))
+
+    def test_every_file_that_hands_objects_out_sees_the_push_functions(self):
+        # One file without them can make the linker drop them for the others too
+        pointer = re.compile(r"\b(Tile|Item|Monster|SpawnMonster)\s*\*")
+        names = [path.name for path in (ROOT / "source/lua").glob("*.cpp") if path.name != "lua_held_tiles.cpp"]
+        files = [name for name in names if pointer.search(read_source(f"source/lua/{name}"))]
+        self.assertIn("lua_script_manager.cpp", files)
+        for name in files:
+            self.assertIn('#include "lua_object_push.h"', read_source(f"source/lua/{name}"), name)
+        push = read_source("source/lua/lua_object_push.h")
+        for name in ("Tile", "Item", "Monster", "SpawnMonster"):
+            self.assertIn(f"inline int sol_lua_push(sol::types<{name}*>", push)
 
     def test_objects_handed_out_inside_a_transaction_find_their_tile(self):
         self.assertIn("noteTileObject(object, tile);", method_body(self.tile, "static T* handOut("))

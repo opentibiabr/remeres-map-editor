@@ -39,6 +39,7 @@
 #include "client_assets.h"
 #include "monster.h"
 #include "npc.h"
+#include "lua/lua_held_tiles.h"
 #include "lua/lua_script_manager.h"
 #include "autosave.h"
 
@@ -631,7 +632,7 @@ MainFrame::MainFrame(const wxString &title, const wxPoint &pos, const wxSize &si
 MainFrame::~MainFrame() = default;
 
 void MainFrame::OnIdle(wxIdleEvent &event) {
-	////
+	LuaAPI::freeUnusedTiles();
 }
 
 #ifdef _USE_UPDATER_

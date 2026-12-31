@@ -69,11 +69,6 @@ namespace LuaAPI {
 		markObjectKeyForUndo(reinterpret_cast<std::uintptr_t>(object));
 	}
 
-	// Frees the tiles that rolled-back transactions took off the map. Only safe
-	// once no script can still hold their items, creatures or spawns, that is
-	// after the Lua state is gone.
-	void releaseRolledBackTiles();
-
 	// Called right after a script's spawn is added to the map's spawn coverage (+1) and
 	// right before one is removed (-1), so that a rollback can put the counts back.
 	void noteSpawnCoverage(const Tile* tile, int delta);

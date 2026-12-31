@@ -18,6 +18,7 @@
 #include "main.h"
 #include "lua_api_creature.h"
 #include "lua_api.h"
+#include "lua_object_push.h"
 #include "../monster.h"
 #include "../monsters.h"
 #include "../spawn_monster.h"

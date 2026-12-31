@@ -17,6 +17,7 @@
 
 #include "main.h"
 #include "lua_engine.h"
+#include "lua_held_tiles.h"
 
 #include <fstream>
 #include <sstream>
@@ -73,6 +74,8 @@ void LuaEngine::shutdown() {
 
 	printCallback = nullptr;
 	lua = sol::state();
+	// No script can hold a tile any more
+	LuaAPI::releaseDiscardedTiles();
 	initialized = false;
 }
 
